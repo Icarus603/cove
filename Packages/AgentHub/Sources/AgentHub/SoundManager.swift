@@ -184,6 +184,17 @@ class SoundManager {
         defaults.object(forKey: key) == nil ? def : defaults.integer(forKey: key)
     }
 
+    /// The error jingle for a click that could not do what it says (a session
+    /// jump that did not land). It answers a user action, not a hook event, so
+    /// it skips the per-event switches and the debounce, but it is still a
+    /// sound the user can turn off: the master switch and the holds
+    /// (quiet hours, away) apply. Never use `preview` for this: that one is
+    /// for settings buttons and ignores every switch.
+    func playFailureFeedback() {
+        guard defaults.bool(forKey: SettingsKey.soundEnabled), !isEventSoundDeferred else { return }
+        emit("8bit_error")
+    }
+
     /// Preview a specific sound (used by settings UI play buttons)
     func preview(_ soundName: String) {
         play(soundName)

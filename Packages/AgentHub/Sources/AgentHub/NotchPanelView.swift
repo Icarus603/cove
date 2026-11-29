@@ -4143,6 +4143,18 @@ enum NotchCardKind: Equatable {
 /// Retry schedule for checking whether a click-to-jump actually landed.
 let sessionJumpValidationDelays: [UInt64] = [120_000_000, 320_000_000, 640_000_000]
 
+/// Claude Desktop stamps `lastFocusedAt` about 3.3 s after its deep link opens
+/// a session (measured twice: 3.24 s, 3.27 s), and the stamp is what says which
+/// session is on screen. The ordinary schedule ends at 1.08 s, so it called a
+/// jump that had worked a failure. Success ends the wait early, so the longer
+/// schedule costs time only when a jump has really not landed.
+let claudeDesktopJumpValidationDelays: [UInt64] =
+    sessionJumpValidationDelays + Array(repeating: 500_000_000, count: 8)
+
+func jumpValidationDelays(for session: SessionSnapshot) -> [UInt64] {
+    session.claudeDesktopSessionId != nil ? claudeDesktopJumpValidationDelays : sessionJumpValidationDelays
+}
+
 /// Did the terminal owning `session` come to the front, onto the session?
 func sessionJumpSucceeded(_ session: SessionSnapshot) async -> Bool {
     await withCheckedContinuation { continuation in
@@ -4168,12 +4180,12 @@ func startNotchCardJump(
     appState: AppState,
     autoCollapseAfterJump: Bool,
     shakeOffset: Binding<CGFloat>,
-    delays: [UInt64] = sessionJumpValidationDelays
+    delays: [UInt64]? = nil
 ) -> Task<Void, Never>? {
     // Session may be nil if it was removed while the card is still visible
     guard let session else {
         return Task { @MainActor in
-            SoundManager.shared.preview("8bit_error")
+            SoundManager.shared.playFailureFeedback()
             await JumpAnimationHelper.runShake(offset: shakeOffset)
         }
     }
@@ -4190,7 +4202,7 @@ func startNotchCardJump(
     // Collapse on success; play error sound + shake on failure
     return Task {
         let outcome = await evaluateJumpValidation(
-            delays: delays,
+            delays: delays ?? jumpValidationDelays(for: session),
             checkSucceeded: { await sessionJumpSucceeded(session) }
         )
 
@@ -4208,7 +4220,7 @@ func startNotchCardJump(
         case .failed:
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                SoundManager.shared.preview("8bit_error")
+                SoundManager.shared.playFailureFeedback()
             }
             guard !Task.isCancelled else { return }
             await JumpAnimationHelper.runShake(offset: shakeOffset)
@@ -4812,7 +4824,7 @@ private struct SessionCard: View {
 
         jumpValidationTask?.cancel()
         jumpValidationTask = Task {
-            let delays: [UInt64] = [120_000_000, 320_000_000, 640_000_000]
+            let delays = jumpValidationDelays(for: session)
             let outcome = await evaluateJumpValidation(
                 delays: delays,
                 checkSucceeded: { await checkJumpSucceeded() }
@@ -4835,7 +4847,7 @@ private struct SessionCard: View {
             case .failed:
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
-                    SoundManager.shared.preview("8bit_error")
+                    SoundManager.shared.playFailureFeedback()
                 }
                 guard !Task.isCancelled else { return }
                 await runJumpFailureShakeAnimation()
