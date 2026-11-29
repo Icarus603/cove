@@ -128,6 +128,7 @@ struct DiagnosticsExporter {
                 "hideWhenNoSession": UserDefaults.standard.bool(forKey: SettingsKey.hideWhenNoSession),
                 "collapseOnMouseLeave": UserDefaults.standard.bool(forKey: SettingsKey.collapseOnMouseLeave),
                 "smartSuppress": UserDefaults.standard.bool(forKey: SettingsKey.smartSuppress),
+                "smartSuppressCoarse": UserDefaults.standard.bool(forKey: SettingsKey.smartSuppressCoarse),
                 "sessionTimeout": UserDefaults.standard.integer(forKey: SettingsKey.sessionTimeout),
                 "maxVisibleSessions": UserDefaults.standard.integer(forKey: SettingsKey.maxVisibleSessions),
                 "mascotSpeed": UserDefaults.standard.integer(forKey: SettingsKey.mascotSpeed),

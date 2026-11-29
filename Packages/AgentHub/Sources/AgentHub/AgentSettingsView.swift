@@ -9,6 +9,7 @@ public struct AgentSettingsView: View {
 
     // Behaviour
     @AppStorage(SettingsKey.smartSuppress) private var smartSuppress = SettingsDefaults.smartSuppress
+    @AppStorage(SettingsKey.smartSuppressCoarse) private var smartSuppressCoarse = SettingsDefaults.smartSuppressCoarse
     @AppStorage(SettingsKey.autoExpandOnPermission) private var autoExpandOnPermission = SettingsDefaults.autoExpandOnPermission
     @AppStorage(SettingsKey.autoExpandOnQuestion) private var autoExpandOnQuestion = SettingsDefaults.autoExpandOnQuestion
     @AppStorage(SettingsKey.completionNotificationStyle) private var completionStyle = AppState.completionStyle().rawValue
@@ -99,6 +100,7 @@ public struct AgentSettingsView: View {
             described(l10n["auto_expand_on_permission_desc"]) { Toggle(l10n["auto_expand_on_permission"], isOn: $autoExpandOnPermission) }
             described(l10n["auto_expand_on_question_desc"]) { Toggle(l10n["auto_expand_on_question"], isOn: $autoExpandOnQuestion) }
             described(l10n["smart_suppress_desc"]) { Toggle(l10n["smart_suppress"], isOn: $smartSuppress) }
+            described(l10n["smart_suppress_coarse_desc"]) { Toggle(l10n["smart_suppress_coarse"], isOn: $smartSuppressCoarse).disabled(!smartSuppress) }
             described(l10n["completion_notification_desc"]) {
                 Picker(l10n["completion_notification"], selection: $completionStyle) {
                     Text(l10n["completion_style_expand"]).tag(AppState.CompletionStyle.expand.rawValue)

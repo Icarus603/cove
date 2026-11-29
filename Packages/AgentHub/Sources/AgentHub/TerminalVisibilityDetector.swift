@@ -82,6 +82,7 @@ struct TerminalVisibilityDetector {
     /// about it. Can't tell — not visible, so nothing is suppressed.
     static func isTerminalFrontmostForSession(_ session: SessionSnapshot) -> Bool {
         guard !session.isRemote else { return false }
+        if isCoarseHost(session), !coarseHostsSuppress { return false }
         return probe.isTerminalFrontmost(session)
     }
 
@@ -89,7 +90,36 @@ struct TerminalVisibilityDetector {
     /// **Call from a background thread only** — AppleScript/CLI calls may block 50-200ms.
     static func isSessionTabVisible(_ session: SessionSnapshot) -> Bool {
         guard !session.isRemote else { return false }
+        if isCoarseHost(session), !coarseHostsSuppress { return false }
         return probe.isSessionTabVisible(session)
+    }
+
+    // MARK: - Hosts Cove cannot look inside
+
+    /// A host whose app can show several sessions and whose own state Cove cannot read: an IDE's integrated terminal, a native agent
+    /// app (Cursor, Trae...), a harness's desktop app, a Claude Desktop Cowork task. All it can say is whether the app is in front,
+    /// not which session is showing. Hosts with an adapter (a terminal tab, a Claude Desktop Code session) are not here: they answer
+    /// for the session itself.
+    static func isCoarseHost(_ session: SessionSnapshot) -> Bool {
+        // A Claude Desktop Code session has an adapter (`ClaudeDesktopFocusIndex`), though its app also counts as an "IDE" below.
+        if session.claudeDesktopSessionId != nil,
+           session.termBundleId == nil || session.termBundleId?.lowercased() == AppState.claudeDesktopBundleId {
+            return false
+        }
+        if let harness = session.hostHarness {
+            if case .desktopApp = harness.surface { return true }
+            return false
+        }
+        if session.isNativeAppMode || session.isIDETerminal { return true }
+        return session.claudeDesktopSessionId == nil
+            && session.termBundleId?.lowercased() == AppState.claudeDesktopBundleId
+    }
+
+    /// "Smart Suppress" for a coarse host: with this on (the default, and what Cove has always done), the app being in front counts as
+    /// the session being in view. Off, such a session is suppressed only when Cove can tell it is on screen, which for these hosts is
+    /// never, so its cards always show.
+    static var coarseHostsSuppress: Bool {
+        UserDefaults.standard.bool(forKey: SettingsKey.smartSuppressCoarse)
     }
 
     /// Jump validation: did a click on this session land on it? Its tab is
@@ -118,10 +148,12 @@ struct TerminalVisibilityDetector {
             return true
         }
 
-        if session.claudeDesktopSessionId != nil,
-           session.termBundleId == nil,
-           frontBundleId == AppState.claudeDesktopBundleId {
-            return true
+        // A Claude Desktop Code session: in front only if it is the session the app is showing. Can't tell: the app being in front
+        // is all there is, so it follows the coarse setting.
+        if let hostId = session.claudeDesktopSessionId,
+           session.termBundleId == nil || session.termBundleId?.lowercased() == AppState.claudeDesktopBundleId {
+            guard frontBundleId == AppState.claudeDesktopBundleId else { return false }
+            return ClaudeDesktopFocusIndex.shared.isDisplayed(hostSessionId: hostId) ?? coarseHostsSuppress
         }
 
         if isWarpSession(session) {
@@ -332,6 +364,12 @@ struct TerminalVisibilityDetector {
         guard let frontApp = NSWorkspace.shared.frontmostApplication,
               frontApp.bundleIdentifier?.lowercased() == AppState.claudeDesktopBundleId else {
             return false
+        }
+        // The window title is "Claude" whichever session is open, so it cannot say which one it is. Claude Desktop's own focus
+        // stamps can: the session with the newest one is on screen.
+        if let hostId = session.claudeDesktopSessionId,
+           let displayed = ClaudeDesktopFocusIndex.shared.isDisplayed(hostSessionId: hostId) {
+            return displayed
         }
         guard let focusedTitle = focusedWindowAttributes(for: frontApp.processIdentifier).title?
             .trimmingCharacters(in: .whitespacesAndNewlines),

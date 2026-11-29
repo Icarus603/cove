@@ -32,6 +32,7 @@ enum SettingsKey {
     static let hideInFullscreen = "hideInFullscreen"
     static let hideWhenNoSession = "hideWhenNoSession"
     static let smartSuppress = "smartSuppress"
+    static let smartSuppressCoarse = "smartSuppressCoarse"
     static let collapseOnMouseLeave = "collapseOnMouseLeave"
     static let notchAnimationSpeed = "notchAnimationSpeed"
     static let autoCollapseAfterSessionJump = "autoCollapseAfterSessionJump"
@@ -184,6 +185,8 @@ struct SettingsDefaults {
     static let hideInFullscreen = true
     static let hideWhenNoSession = false
     static let smartSuppress = true
+    /// Hosts Cove cannot look inside (an IDE terminal, a native agent app) count as "in view" whenever their app is in front.
+    static let smartSuppressCoarse = true
     static let collapseOnMouseLeave = true
     static let notchAnimationSpeed = NotchAnimationSpeed.normal
     static let autoCollapseAfterSessionJump = true
@@ -297,6 +300,7 @@ class SettingsManager {
             SettingsKey.hideInFullscreen: SettingsDefaults.hideInFullscreen,
             SettingsKey.hideWhenNoSession: SettingsDefaults.hideWhenNoSession,
             SettingsKey.smartSuppress: SettingsDefaults.smartSuppress,
+            SettingsKey.smartSuppressCoarse: SettingsDefaults.smartSuppressCoarse,
             SettingsKey.collapseOnMouseLeave: SettingsDefaults.collapseOnMouseLeave,
             SettingsKey.notchAnimationSpeed: SettingsDefaults.notchAnimationSpeed,
             SettingsKey.autoCollapseAfterSessionJump: SettingsDefaults.autoCollapseAfterSessionJump,
