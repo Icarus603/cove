@@ -53,7 +53,7 @@ Requires **macOS 14 or later**. Built for Apple Silicon.
    reminders, accessibility, music). Grant only what you will use; everything else works without them.
 2. **Open the notch.** Point at the notch and hold for a moment; it opens. Move away and it closes. (You can change this to
    a click in **Settings → General**.)
-3. **Switch tabs** with the icons along the top: Home, Shelf, Player, Photos, Notes, Markets, Agents.
+3. **Switch tabs** with the icons along the top: Home, Shelf, Player, Photos, Notes, Markets, Agents. **Network** is the button to the right of the notch, next to the gear.
 4. **Open Settings** with the gear in the open notch, or the Cove icon in the menu bar. **Settings → Modules** chooses which
    tabs you see, and the pages under **Features** set up each one.
 5. **Make it yours.** **Settings → Advanced** has a custom accent colour; every sidebar, button and focus ring follows it.
@@ -137,6 +137,15 @@ Keys are left alone while you are typing in a note or a search field.
 3. **Settings → Markets** has the rising and falling colours, a *Hide balance* switch and an optional **read-only** Binance API
    key to show your balances. Cove cannot trade, and you should never give it a key that can.
 
+### Check your connection (Network)
+
+1. Press the **Network** button to the right of the notch. Cove checks the connection when the tab opens, and again a moment after your network changes while it is open.
+2. The tab shows a verdict for **Claude** (*Suitable*, *Risky* or *Not suitable*) and six small cards: the exit address, security, how fast `claude.ai`, `api.anthropic.com` and `platform.claude.com` answer, leaks, consistency, and route and status. Each card has coloured pills for how it went.
+3. **Details** opens a window with one page for each group of checks. Every check says what it does, why it matters, the result, the evidence behind it (timings, lookup answers, blocklist results) and what to do when it warns. **Copy report** puts the result on the pasteboard, with the address masked.
+4. **Settings → Network** turns the automatic check off and lists every outside service the checks ask.
+
+> The checks measure what Cove sees. A browser with its own proxy can see something else. Address types (data centre, proxy) are a third party's guess, not Anthropic's decision. Nothing is stored.
+
 ### Watch your coding agents (Agents)
 
 1. Start Claude Code, Codex, Gemini CLI, Cursor or any of 30+ other agents in a terminal or editor as usual.
@@ -161,6 +170,7 @@ Cove, dropping always means the Shelf; the Player and Photos libraries use their
 | **Photos** | A reference-based photo library with your own albums, a large window and a quick-look strip. |
 | **Notes** | Plain-text notes with search and Markdown export, kept on this Mac. |
 | **Markets** | Live Binance prices and candlestick charts. |
+| **Network** | Checks whether this connection suits Claude: region, API access, speed, address type, leaks and reputation, with the evidence. |
 | **Agents** | Live status of Claude Code, Codex, Gemini CLI, Cursor and 30+ other coding agents. |
 
 ### Player
@@ -189,6 +199,14 @@ Cove, dropping always means the Shelf; the Player and Photos libraries use their
 - Zoomable, scrollable history with a crosshair and detail tooltip; SMA, EMA, RSI, MACD and Bollinger bands.
 - A searchable watchlist; configurable rising and falling colours.
 - Read-only. **Cove cannot trade.**
+
+### Network
+
+- One verdict for Claude, with the reasons: an unsupported country, an API that refuses the region, hosts that are slow or unreachable, a data-centre or proxy address, blocklists, DNS, IPv6 and UDP leaks, a time zone that does not fit, and Anthropic's own status page.
+- Each Claude host is asked several times on fresh connections, with the lookup, handshake and first-byte times shown. The Cloudflare trace on `claude.ai` and `api.anthropic.com` shows whether the web and the API exit from the same address.
+- Reads how this Mac routes its traffic (system proxies, tunnels, fake-IP proxies), which explains why a browser with its own proxy can see something else.
+- DNS is read through the system resolver and DNS-over-HTTPS, so a fake-IP proxy does not hide a leak.
+- No score and no history: every verdict comes with the checks behind it. Nothing runs in the background.
 
 ### Agents
 
@@ -223,8 +241,8 @@ screenshot harness (`scripts/shots.sh`). `python3 scripts/make_banner.py` redraw
 
 ```
 boringNotch/              the app (a fork of Boring.Notch)
-  modules/                Player, Photos, Notes, Markets and the other tabs
-Packages/NotchKit         NotchModule and ModuleRegistry: the tab system
+  modules/                Player, Photos, Notes, Markets, Network and the other tabs
+Packages/NotchKit         NotchModule and ModuleRegistry (the tab system), NetCheck (the network checks)
 Packages/AgentHub         CodeIsland's engine, hook bridge and agent tab
 Design/make_icons.swift   draws the app and menu bar icons
 scripts/                  packaging, update feed, banner and test scripts

@@ -146,7 +146,8 @@ enum UISnapshot {
                         try? "candle close changed \(candleChanges)x, board price changed \(priceChanges)x, best bid changed \(bidChanges)x, order-book imbalance changed \(shareChanges)x in \(Int(seconds)) s\n".write(toFile: dir + "/sample.txt", atomically: true, encoding: .utf8)
                     }
                 }
-                await sleep(5)
+                // The Network tab runs real requests when it opens (about ten seconds), so give them time to finish.
+                await sleep(tab == NetworkModule.moduleID ? 16 : 5)
                 capture(["-R0,0,\(Int(screen.frame.width)),420"], "notch-open")
                 // COVE_SHOT_CHART_STEPS="zoom:0.5;pan:150;wait:3;reset": drive the chart and capture after each step.
                 if let steps = env["COVE_SHOT_CHART_STEPS"] {
@@ -168,6 +169,22 @@ enum UISnapshot {
                 }
                 AppDelegate.current?.closeNotchEverywhere()
                 await sleep(1)
+            }
+            // COVE_SHOT_NETWORK_WINDOW=1: open the Network details window, wait for the checks, and capture every page.
+            if env["COVE_SHOT_NETWORK_WINDOW"] != nil {
+                NetworkWindowController.shared.show()
+                for _ in 0..<60 {
+                    await sleep(0.5)
+                    if NetworkStore.shared.snapshot != nil, !NetworkStore.shared.isRunning { break }
+                }
+                await sleep(1)
+                if let number = NetworkWindowController.shared.window?.windowNumber {
+                    for page in ["overview"] + CheckCategory.allCases.map(\.rawValue) {
+                        NotificationCenter.default.post(name: Notification.Name("CoveNetworkSelectPage"), object: page)
+                        await sleep(1)
+                        capture(["-o", "-l\(number)"], "network-\(page)")
+                    }
+                }
             }
             // COVE_SHOT_PLAYER_LOGIC=<fixtures dir>: run the player library against real files (made by
             // scripts/make-player-fixtures.sh) in a throw-away library, and write the checks to player_library.txt.
@@ -306,7 +323,7 @@ enum UISnapshot {
                 window.center()
             }
             await sleep(1.5)
-            let all = ["General", "Appearance", "Modules", "Media", "Calendar", "HUD", "Battery", "Shelf", "Player", "Photos", "Markets", "Agents", "AgentDisplay",
+            let all = ["General", "Appearance", "Modules", "Media", "Calendar", "HUD", "Battery", "Shelf", "Player", "Photos", "Markets", "Network", "Agents", "AgentDisplay",
                        "AgentMascots", "AgentSound", "AgentAutomation", "AgentRemote", "AgentBuddy", "AgentHooks", "Shortcuts", "Advanced", "About"]
             let tabs = env["COVE_SHOT_TABS"].map { $0.split(separator: ",").map(String.init) } ?? all
             if let number = SettingsWindowController.shared.window?.windowNumber {

@@ -40,6 +40,7 @@ struct SettingsView: View {
             ("Photos", "Photos", "photo.on.rectangle"),
             ("Notes", "Notes", "note.text"),
             ("Markets", "Markets", "chart.line.uptrend.xyaxis"),
+            ("Network", "Network", "network.badge.shield.half.filled"),
         ]),
         ("Agents", [
             ("Agents", "Connections", "sparkles"),
@@ -136,6 +137,8 @@ struct SettingsView: View {
                     NotesSettings()
                 case "Markets":
                     MarketsSettings()
+                case "Network":
+                    NetworkSettings()
                 case "Shortcuts":
                     Shortcuts()
                 case "Modules":

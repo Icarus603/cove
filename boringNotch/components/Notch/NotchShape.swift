@@ -33,7 +33,14 @@ struct NotchShape: Shape {
         }
     }
 
-    func path(in rect: CGRect) -> Path {
+    func path(in frame: CGRect) -> Path {
+        // The window is as wide as the open notch, and in the first frames of the close animation the layout is briefly wider than
+        // that (787 to 807 pt against 720 in a trace). Drawn at that width, the shape's sides and rounded corners fall outside the
+        // window and are cut off by its edges, so the notch looked like a square slab for a few frames. Never draw the shape wider
+        // than the window. Only the shape is limited: the layout itself keeps whatever width it has (the closed notch is much
+        // narrower and varies with what it shows).
+        let overflow = max(frame.width - windowSize.width, 0)
+        let rect = frame.insetBy(dx: overflow / 2, dy: 0)
         var path = Path()
 
         path.move(

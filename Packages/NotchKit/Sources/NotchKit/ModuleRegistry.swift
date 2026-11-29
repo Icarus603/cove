@@ -22,6 +22,13 @@ public final class ModuleRegistry: ObservableObject {
         modules.filter { !disabledIDs.contains($0.id) }
     }
 
+    /// The visible modules whose buttons belong in the tab bar, left of the notch.
+    public var tabBarModules: [any NotchModule] { visibleModules.filter { $0.placement == .tabBar } }
+
+    /// The visible modules whose buttons sit right of the notch. They are still tabs: they keep their place in `visibleModules`, so
+    /// the number shortcuts and the tab-cycling keys reach them after the tab-bar ones.
+    public var trailingModules: [any NotchModule] { visibleModules.filter { $0.placement == .trailing } }
+
     public var selected: (any NotchModule)? {
         visibleModules.first { $0.id == selectedID }
     }

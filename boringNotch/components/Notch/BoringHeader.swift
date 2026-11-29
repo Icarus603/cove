@@ -12,6 +12,7 @@ struct BoringHeader: View {
     @EnvironmentObject var vm: BoringViewModel
     @ObservedObject var batteryModel = BatteryStatusViewModel.shared
     @ObservedObject var coordinator = BoringViewCoordinator.shared
+    @ObservedObject var registry = AppModules.registry
     @StateObject var tvm = ShelfStateViewModel.shared
     var body: some View {
         HStack(spacing: 0) {
@@ -48,6 +49,29 @@ struct BoringHeader: View {
                         OpenNotchHUD(type: $coordinator.sneakPeek.type, value: $coordinator.sneakPeek.value, icon: $coordinator.sneakPeek.icon)
                             .transition(.scale(scale: 0.8).combined(with: .opacity))
                     } else {
+                        // Modules that sit right of the notch: the tab bar on the left only has so much room.
+                        ForEach(registry.trailingModules, id: \.id) { module in
+                            let tab = NotchViews(id: module.id)
+                            let selected = coordinator.currentView == tab
+                            Button(action: {
+                                withAnimation(.smooth) { coordinator.currentView = tab }
+                            }) {
+                                Capsule()
+                                    .fill(.black)
+                                    .frame(width: 30, height: 30)
+                                    .overlay {
+                                        if selected { Capsule().fill(Color(nsColor: .secondarySystemFill)) }
+                                    }
+                                    .overlay {
+                                        Image(systemName: module.systemImage)
+                                            .foregroundColor(selected ? .white : .gray)
+                                            .padding()
+                                            .imageScale(.medium)
+                                    }
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                            .help(module.title)
+                        }
                         if Defaults[.showMirror] {
                             Button(action: {
                                 vm.toggleCameraPreview()
@@ -94,25 +118,6 @@ struct BoringHeader: View {
                                 timeToFullCharge: batteryModel.timeToFullCharge,
                                 isForNotification: false
                             )
-                        }
-                        if vm.isPinnedOpen {
-                            Button(action: {
-                                withAnimation(vm.animation) {
-                                    AppDelegate.current?.closeNotchEverywhere()
-                                }
-                            }) {
-                                Capsule()
-                                    .fill(.black)
-                                    .frame(width: 30, height: 30)
-                                    .overlay {
-                                        Image(systemName: "chevron.up")
-                                            .foregroundColor(.white)
-                                            .padding()
-                                            .imageScale(.medium)
-                                    }
-                            }
-                            .buttonStyle(PlainButtonStyle())
-                            .help(Text("Collapse notch"))
                         }
                     }
                 }
