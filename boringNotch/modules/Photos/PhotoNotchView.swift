@@ -16,6 +16,12 @@ final class PhotoNotchModel: ObservableObject {
 
     @Published var scope: PhotoScope = PhotoScope.saved { didSet { PhotoScope.saved = scope; reload() } }
     @Published private(set) var ids: [Int64] = []
+    /// How far the strip is scrolled, for each album (and All Photos): exactly where the user stopped, mid-photo included. The tab's view
+    /// is built afresh each time the notch opens, so the place is kept here.
+    var offsets: [PhotoScope: CGFloat] = [:]
+    /// The album `ids` belongs to. Switching albums shows the old list for a moment; its scrolling must not be taken for the new
+    /// album's place.
+    private(set) var idsScope: PhotoScope?
     private var observer: AnyCancellable?
     private var task: Task<Void, Never>?
 
@@ -30,9 +36,11 @@ final class PhotoNotchModel: ObservableObject {
         task = Task { [weak self] in
             guard let self else { return }
             // An album shows its photos in the order the user arranged; all photos, the newest first.
-            let isAlbum: Bool = { if case .album = scope { return true } else { return false } }()
-            let all = await PhotoLibrary.shared.ids(scope: scope, sort: isAlbum ? .manual : .takenNewest)
+            let requested = scope
+            let isAlbum: Bool = { if case .album = requested { return true } else { return false } }()
+            let all = await PhotoLibrary.shared.ids(scope: requested, sort: isAlbum ? .manual : .takenNewest)
             guard !Task.isCancelled else { return }
+            idsScope = requested
             ids = Array(all.prefix(300))
             if case .album(let id) = scope, PhotoLibrary.shared.summaryLoaded, !PhotoLibrary.shared.albums.contains(where: { $0.id == id }) { scope = .all }
         }
@@ -172,7 +180,17 @@ struct PhotoNotchView: View {
                                 .onTapGesture { PhotoWindowController.shared.show(scope: model.scope, photo: id) }
                         }
                     }
+                    // Inside the scroll view, so it can find it: keeps the offset as the user scrolls and goes back to it when built.
+                    .background(ScrollOffsetMemory(
+                        restore: model.offsets[model.scope],
+                        onChange: { offset in
+                            // The old list is shown for a moment after switching albums; its scrolling is not the new album's place.
+                            if model.idsScope == model.scope { model.offsets[model.scope] = offset }
+                        }
+                    ))
                 }
+                // Built again when the list changes to another album's, so it opens at that album's place.
+                .id("\(model.scope)-\(model.ids.first ?? 0)")
                 .frame(height: 212)
             }
         }
@@ -188,5 +206,73 @@ struct PhotoNotchView: View {
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.15), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+    }
+}
+
+/// Remembers how far the scroll view around it is scrolled, to the point, and puts it back there when it is built again. SwiftUI has no
+/// way to read or set a scroll view's offset before macOS 15 (only to scroll to a view, which lands on the view's edge), so this reaches
+/// the NSScrollView behind it.
+private struct ScrollOffsetMemory: NSViewRepresentable {
+    let restore: CGFloat?
+    let onChange: (CGFloat) -> Void
+
+    func makeNSView(context: Context) -> Tracker {
+        let tracker = Tracker()
+        tracker.restore = restore
+        tracker.onChange = onChange
+        return tracker
+    }
+
+    func updateNSView(_ tracker: Tracker, context: Context) {
+        tracker.onChange = onChange
+    }
+
+    final class Tracker: NSView {
+        var restore: CGFloat?
+        var onChange: ((CGFloat) -> Void)?
+        private var observer: NSObjectProtocol?
+        /// Changes before the saved place is back in are SwiftUI laying the strip out at its start, not the user scrolling.
+        private var armed = false
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            // The strip has no size yet; wait for its first layout.
+            DispatchQueue.main.async { [weak self] in self?.attach() }
+        }
+
+        private func attach() {
+            guard observer == nil, let scroll = enclosingScrollView else { return }
+            let clip = scroll.contentView
+            clip.postsBoundsChangedNotifications = true
+            apply(restore, in: scroll)
+            // The strip's width settles over the next frames as its photos are laid out: put it back again if it has drifted.
+            for delay in [0.05, 0.2] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak scroll] in
+                    guard let self, let scroll, let restore = self.restore, !self.userScrolled else { return }
+                    if abs(scroll.contentView.bounds.origin.x - restore) > 0.5 { self.apply(restore, in: scroll) }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.armed = true }
+            observer = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
+                guard let self, self.armed else { return }
+                self.userScrolled = true
+                self.onChange?(clip.bounds.origin.x)
+            }
+        }
+
+        private var userScrolled = false
+
+        private func apply(_ offset: CGFloat?, in scroll: NSScrollView) {
+            guard let offset else { return }
+            let clip = scroll.contentView
+            let target = clip.constrainBoundsRect(NSRect(origin: NSPoint(x: offset, y: clip.bounds.origin.y), size: clip.bounds.size)).origin
+            clip.scroll(to: target)
+            scroll.reflectScrolledClipView(clip)
+        }
+
+        deinit {
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+        }
     }
 }

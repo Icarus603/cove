@@ -374,10 +374,17 @@ struct ContentView: View {
                     }
                 }
                 .environment(\.albumArtNamespace, albumArtNamespace)
+                // Opening: the tab is in its final place from the first frame and fades in once the notch is nearly as wide as it will
+                // be. Scaling it up from 80% slid its left edge outward by about 18pt while the notch's shape was still narrower than
+                // the tab, so the first tile of a wide strip was cut by the shape's edge and then slid into place. Closing keeps the
+                // shrink, which goes with the shape closing.
                 .transition(
-                    .scale(scale: 0.8, anchor: .top)
-                    .combined(with: .opacity)
-                    .animation(.smooth(duration: 0.35))
+                    .asymmetric(
+                        insertion: .opacity.animation(.easeOut(duration: 0.18).delay(0.14)),
+                        removal: .scale(scale: 0.8, anchor: .top)
+                            .combined(with: .opacity)
+                            .animation(.smooth(duration: 0.35))
+                    )
                 )
                 .zIndex(1)
                 .allowsHitTesting(vm.notchState == .open)
