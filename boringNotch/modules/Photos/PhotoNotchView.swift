@@ -19,6 +19,8 @@ final class PhotoNotchModel: ObservableObject {
     /// How far the strip is scrolled, for each album (and All Photos): exactly where the user stopped, mid-photo included. The tab's view
     /// is built afresh each time the notch opens, so the place is kept here.
     var offsets: [PhotoScope: CGFloat] = [:]
+    /// How far the row of album chips is scrolled.
+    var chipOffset: CGFloat?
     /// The album `ids` belongs to. Switching albums shows the old list for a moment; its scrolling must not be taken for the new
     /// album's place.
     private(set) var idsScope: PhotoScope?
@@ -103,6 +105,13 @@ struct PhotoNotchView: View {
                             chip(album.name, selected: model.scope == .album(album.id)) { model.scope = .album(album.id) }.id(album.id)
                         }
                     }
+                    // Inside the scroll view, so it can find it. Where the user left the row of albums stays; only they, or choosing an
+                    // album, move it.
+                    .background(ScrollOffsetMemory(
+                        restore: model.chipOffset,
+                        trigger: AnyHashable([model.scope.hashValue, library.albums.count]),
+                        onChange: { model.chipOffset = $0 }
+                    ))
                 }
                 // Open with the remembered album in view rather than with the row back at its start.
                 .onAppear { scrollToSelected(proxy, animated: false) }
@@ -214,21 +223,27 @@ struct PhotoNotchView: View {
 /// the NSScrollView behind it.
 private struct ScrollOffsetMemory: NSViewRepresentable {
     let restore: CGFloat?
+    /// Changes when the view itself moves the scroll view on purpose (scrolling an album's chip into view): that is followed, not undone.
+    var trigger: AnyHashable = 0
     let onChange: (CGFloat) -> Void
 
     func makeNSView(context: Context) -> Tracker {
         let tracker = Tracker()
         tracker.restore = restore
+        tracker.trigger = trigger
         tracker.onChange = onChange
         return tracker
     }
 
     func updateNSView(_ tracker: Tracker, context: Context) {
         tracker.onChange = onChange
+        if tracker.trigger != trigger { tracker.trigger = trigger; tracker.followUntil = Date().addingTimeInterval(0.6) }
     }
 
     final class Tracker: NSView {
         var restore: CGFloat?
+        var trigger: AnyHashable = 0
+        var followUntil = Date.distantPast
         var onChange: ((CGFloat) -> Void)?
         private var observer: NSObjectProtocol?
         /// Changes before the saved place is back in are SwiftUI laying the strip out at its start, not the user scrolling.
@@ -245,7 +260,12 @@ private struct ScrollOffsetMemory: NSViewRepresentable {
             guard observer == nil, let scroll = enclosingScrollView else { return }
             let clip = scroll.contentView
             clip.postsBoundsChangedNotifications = true
+            place = restore ?? 0
             apply(restore, in: scroll)
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                self?.lastWheel = Date()
+                return event
+            }
             // The strip's width settles over the next frames as its photos are laid out: put it back again if it has drifted.
             for delay in [0.05, 0.2] {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak scroll] in
@@ -253,15 +273,34 @@ private struct ScrollOffsetMemory: NSViewRepresentable {
                     if abs(scroll.contentView.bounds.origin.x - restore) > 0.5 { self.apply(restore, in: scroll) }
                 }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.armed = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self, weak scroll] in
+                guard let self else { return }
+                // Wherever it came to rest by now is its place, if there was no saved one to go back to.
+                if self.restore == nil, let scroll { self.place = scroll.contentView.bounds.origin.x }
+                self.armed = true
+            }
             observer = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
-                guard let self, self.armed else { return }
-                self.userScrolled = true
-                self.onChange?(clip.bounds.origin.x)
+                guard let self, self.armed, !self.correcting else { return }
+                // Only a scroll the user made counts. SwiftUI also moves the offset a few points while it lays the strip out as the
+                // notch opens, closes or resizes; that is put back, or the strip creeps sideways without anyone touching it.
+                if Date().timeIntervalSince(self.lastWheel) < 0.2 || Date() < self.followUntil {
+                    self.userScrolled = true
+                    self.place = clip.bounds.origin.x
+                    self.onChange?(self.place)
+                } else if abs(clip.bounds.origin.x - self.place) > 0.01, let scroll = clip.enclosingScrollView {
+                    self.correcting = true
+                    self.apply(self.place, in: scroll)
+                    self.correcting = false
+                }
             }
         }
 
         private var userScrolled = false
+        /// Where the user left the strip, and when the wheel last moved it.
+        private var place: CGFloat = 0
+        private var lastWheel = Date.distantPast
+        private var correcting = false
+        private var monitor: Any?
 
         private func apply(_ offset: CGFloat?, in scroll: NSScrollView) {
             guard let offset else { return }
@@ -273,6 +312,7 @@ private struct ScrollOffsetMemory: NSViewRepresentable {
 
         deinit {
             if let observer { NotificationCenter.default.removeObserver(observer) }
+            if let monitor { NSEvent.removeMonitor(monitor) }
         }
     }
 }

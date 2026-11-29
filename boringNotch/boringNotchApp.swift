@@ -177,6 +177,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.current = self
         AccentSelection.install()
+        NotchScrollElasticity.install()
         // Agents must be listening for hooks from launch, not from the first time the notch opens.
         AppModules.bootstrap()
         installNotchKeyMonitor()
