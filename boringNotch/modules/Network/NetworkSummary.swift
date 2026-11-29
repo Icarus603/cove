@@ -185,6 +185,12 @@ struct StatusPill: View {
     let value: String
     let status: CheckStatus?
     var size: CGFloat = 10
+    /// On the notch's black, the user's accent can be a dark colour that vanishes, so a note (not a pass or a problem) is plain white.
+    var onBlack = false
+
+    private func tint(_ status: CheckStatus) -> Color {
+        onBlack && status == .info ? Color.white.opacity(0.9) : NetworkText.color(status)
+    }
 
     var body: some View {
         if let status, status != .unavailable {
@@ -192,8 +198,8 @@ struct StatusPill: View {
                 .font(.system(size: size, weight: .semibold))
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .padding(.horizontal, size * 0.7).padding(.vertical, size * 0.2)
-                .background(Capsule().fill(NetworkText.color(status).opacity(0.2)))
-                .foregroundStyle(NetworkText.color(status))
+                .background(Capsule().fill(tint(status).opacity(onBlack && status == .info ? 0.18 : 0.2)))
+                .foregroundStyle(tint(status))
         } else {
             Text(value)
                 .font(.system(size: size, weight: .medium))
@@ -241,7 +247,7 @@ struct SummaryCardView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Spacer(minLength: 4)
-                    StatusPill(value: row.value, status: row.status, size: size)
+                    StatusPill(value: row.value, status: row.status, size: size, onBlack: isNotch)
                 }
                 .frame(height: isNotch ? 17 : 24)
             }
