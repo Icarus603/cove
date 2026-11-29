@@ -117,6 +117,10 @@ struct AgentsExpandedView: View {
     @ObservedObject private var l10n = L10n.shared
     var appState: AppState { runtime.appState }
     @State private var removalBannerHeight: CGFloat = 50
+    /// What a completion card's reply may take: the budget the notch gives this tab, less the rest of the card, measured. Without it
+    /// the reply sized itself for the standalone panel's window (about 510pt) and ran past the notch's 410pt, which pushed the
+    /// notch taller than its window and cut off its bottom corners.
+    @State private var cardSpace = CompletionCardSpace()
 
     var body: some View {
         Group {
@@ -127,6 +131,10 @@ struct AgentsExpandedView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .top)
+        .recordsCompletionCardChrome(in: cardSpace)
+        .environment(cardSpace)
+        .environment(\.agentContentBudget, AgentsModule.maxContentHeight)
+        .onAppear { cardSpace.recordWindowHeight(AgentsModule.maxContentHeight) }
         .background(GeometryReader { Color.clear.preference(key: ContentHeightKey.self, value: $0.size.height) })
         .onPreferenceChange(ContentHeightKey.self) { onHeight($0) }
     }

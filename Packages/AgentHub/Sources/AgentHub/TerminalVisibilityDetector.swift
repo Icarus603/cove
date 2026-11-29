@@ -101,6 +101,8 @@ struct TerminalVisibilityDetector {
     /// not which session is showing. Hosts with an adapter (a terminal tab, a Claude Desktop Code session) are not here: they answer
     /// for the session itself.
     static func isCoarseHost(_ session: SessionSnapshot) -> Bool {
+        // A Codex desktop session has an adapter too (the window title).
+        if isCodexDesktopSession(session) { return false }
         // A Claude Desktop Code session has an adapter (`ClaudeDesktopFocusIndex`), though its app also counts as an "IDE" below.
         if session.claudeDesktopSessionId != nil,
            session.termBundleId == nil || session.termBundleId?.lowercased() == AppState.claudeDesktopBundleId {
@@ -156,6 +158,11 @@ struct TerminalVisibilityDetector {
             return ClaudeDesktopFocusIndex.shared.isDisplayed(hostSessionId: hostId) ?? coarseHostsSuppress
         }
 
+        // A Codex desktop session: its app in front is the coarse answer here; which thread the window shows is the tab-level check.
+        if isCodexDesktopSession(session) {
+            return frontBundleId == AppState.codexAppBundleId
+        }
+
         if isWarpSession(session) {
             guard frontBundleId == "dev.warp.warp-stable" else { return false }
             return isWarpSessionTabActive(session)
@@ -200,6 +207,12 @@ struct TerminalVisibilityDetector {
         if session.termBundleId?.lowercased() == AppState.claudeDesktopBundleId
             || session.claudeDesktopSessionId != nil {
             return isClaudeDesktopSessionVisible(session)
+        }
+
+        // The Codex desktop app shows one thread at a time and puts its title in the window title. Can't tell (a new chat, no
+        // Accessibility): the app being in front is all there is, so it follows the coarse setting.
+        if isCodexDesktopSession(session) {
+            return isCodexThreadDisplayed(session) ?? coarseHostsSuppress
         }
 
         // Native app bundles (Cursor APP, Codex APP): app IS the session, suppress when frontmost
@@ -386,8 +399,41 @@ struct TerminalVisibilityDetector {
         return lowerWin.contains(lowerSession) || lowerSession.contains(lowerWin)
     }
 
+    // MARK: - Codex desktop
+
+    /// Whether `session` is a thread of the Codex desktop app: the app-server's threads say so (`termBundleId`), and a hook from a Codex
+    /// process that carries no host of its own is the app's when the app is among that process's ancestors.
+    static func isCodexDesktopSession(_ session: SessionSnapshot) -> Bool {
+        if session.termBundleId?.lowercased() == AppState.codexAppBundleId { return true }
+        guard session.source == "codex", session.termBundleId == nil, session.termApp == nil, let pid = session.cliPid else { return false }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: AppState.codexAppBundleId)
+            .contains { isPid(pid, sameOrDescendantOf: $0.processIdentifier) }
+    }
+
+    /// Titles the app shows when no thread is open yet, or while one is being made.
+    private static let codexGenericTitles: Set<String> = ["", "chatgpt", "codex"]
+
+    /// The decision from the two titles alone: the thread on screen is the one whose name is the window's title. `nil` when either is
+    /// missing or the window shows no thread (it does not guess).
+    static func codexThreadDisplayed(windowTitle: String?, sessionTitle: String?) -> Bool? {
+        guard let window = windowTitle?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let name = sessionTitle?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty, !codexGenericTitles.contains(window.lowercased()) else { return nil }
+        return window.caseInsensitiveCompare(name) == .orderedSame
+    }
+
+    /// `true`: the app's window shows this thread. `false`: the app is not in front, or shows another thread. `nil`: can't tell.
+    private static func isCodexThreadDisplayed(_ session: SessionSnapshot) -> Bool? {
+        guard let frontApp = NSWorkspace.shared.frontmostApplication,
+              frontApp.bundleIdentifier?.lowercased() == AppState.codexAppBundleId else { return false }
+        let title = focusedWindowAttributes(for: frontApp.processIdentifier).title
+        return codexThreadDisplayed(windowTitle: title, sessionTitle: session.sessionTitle)
+    }
+
     private static func focusedWindowAttributes(for pid: pid_t) -> (title: String?, documentPath: String?) {
         let appElem = AXUIElementCreateApplication(pid)
+        // An app that does not answer must not hold the check up for long.
+        AXUIElementSetMessagingTimeout(appElem, 0.3)
         var focusedRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(appElem, kAXFocusedWindowAttribute as CFString, &focusedRef) == .success,
               let focusedRef else {

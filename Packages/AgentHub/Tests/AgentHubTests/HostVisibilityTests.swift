@@ -176,6 +176,65 @@ final class HostVisibilityTests: XCTestCase {
         }
     }
 
+    // MARK: Codex desktop
+
+    private var codexThread: SessionSnapshot {
+        var session = SessionSnapshot()
+        session.source = "codex"
+        session.termBundleId = AppState.codexAppBundleId
+        session.sessionTitle = "Reply to a greeting"
+        return session
+    }
+
+    func testTheThreadOnScreenIsTheOneWhoseNameIsTheWindowTitle() {
+        let name = "Reply to a greeting"
+        XCTAssertEqual(TerminalVisibilityDetector.codexThreadDisplayed(windowTitle: name, sessionTitle: name), true)
+        XCTAssertEqual(TerminalVisibilityDetector.codexThreadDisplayed(windowTitle: "  reply TO a greeting ", sessionTitle: name), true)
+        XCTAssertEqual(TerminalVisibilityDetector.codexThreadDisplayed(windowTitle: "Another thread", sessionTitle: name), false)
+    }
+
+    func testCodexCannotBeToldWhenTheWindowShowsNoThreadOrTheNameIsMissing() {
+        // A new chat and the moment one is made carry the app's own name, or nothing.
+        for generic in ["ChatGPT", "Codex", "", "   "] {
+            XCTAssertNil(TerminalVisibilityDetector.codexThreadDisplayed(windowTitle: generic, sessionTitle: "Reply to a greeting"))
+        }
+        XCTAssertNil(TerminalVisibilityDetector.codexThreadDisplayed(windowTitle: nil, sessionTitle: "Reply to a greeting"))
+        XCTAssertNil(TerminalVisibilityDetector.codexThreadDisplayed(windowTitle: "Reply to a greeting", sessionTitle: nil))
+        XCTAssertNil(TerminalVisibilityDetector.codexThreadDisplayed(windowTitle: "Reply to a greeting", sessionTitle: "  "))
+    }
+
+    func testWhichSessionsAreCodexDesktopOnes() {
+        XCTAssertTrue(TerminalVisibilityDetector.isCodexDesktopSession(codexThread))
+        // A Codex CLI session in a terminal is not, and neither is a hook session whose process the app did not start.
+        var terminal = SessionSnapshot()
+        terminal.source = "codex"
+        terminal.termBundleId = "com.googlecode.iterm2"
+        XCTAssertFalse(TerminalVisibilityDetector.isCodexDesktopSession(terminal))
+        var hook = SessionSnapshot()
+        hook.source = "codex"
+        hook.cliPid = getpid()
+        XCTAssertFalse(TerminalVisibilityDetector.isCodexDesktopSession(hook))
+        var noPid = SessionSnapshot()
+        noPid.source = "codex"
+        XCTAssertFalse(TerminalVisibilityDetector.isCodexDesktopSession(noPid))
+    }
+
+    func testACodexDesktopThreadHasAnAdapterSoItIsNotACoarseHost() {
+        XCTAssertFalse(TerminalVisibilityDetector.isCoarseHost(codexThread))
+        withSettings(coarse: false) {
+            // Its answer comes from the probe, whatever the coarse setting says.
+            XCTAssertTrue(TerminalVisibilityDetector.isTerminalFrontmostForSession(codexThread))
+            XCTAssertTrue(TerminalVisibilityDetector.isSessionTabVisible(codexThread))
+        }
+    }
+
+    func testAHookSessionOfTheCodexAppIsNotLeftOutOfSmartSuppress() {
+        // With no host of its own a session was never suppressed; the app's own hook sessions must not fall in that gap.
+        var session = codexThread
+        session.termBundleId = nil
+        XCTAssertFalse(TerminalVisibilityDetector.isCodexDesktopSession(session), "no app is running to be an ancestor in a test")
+    }
+
     func testJumpValidationIgnoresTheSetting() {
         // A click that raised the host app landed, whatever Smart Suppress thinks of that host.
         withSettings(coarse: false) {

@@ -1487,7 +1487,8 @@ final class AppState {
     ) -> Bool {
         guard UserDefaults.standard.bool(forKey: SettingsKey.smartSuppress) else { return true }
         guard let session = sessions[sessionId],
-              (session.termApp != nil || session.termBundleId != nil || session.claudeDesktopSessionId != nil) else { return true }
+              (session.termApp != nil || session.termBundleId != nil || session.claudeDesktopSessionId != nil
+                || TerminalVisibilityDetector.isCodexDesktopSession(session)) else { return true }
         return !isTerminalFrontmost(session)
     }
 

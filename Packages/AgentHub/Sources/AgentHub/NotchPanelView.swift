@@ -2939,13 +2939,33 @@ private struct OptionRow: View {
 // MARK: - Session List
 
 /// When the expanded session list scrolls, and how tall it may get.
+/// The most height the host gives the panel's content, when it gives less than the panel's own window would (the notch tab). The
+/// standalone panel sizes itself from its window and leaves this unset.
+private struct AgentContentBudgetKey: EnvironmentKey {
+    static let defaultValue: CGFloat? = nil
+}
+
+extension EnvironmentValues {
+    var agentContentBudget: CGFloat? {
+        get { self[AgentContentBudgetKey.self] }
+        set { self[AgentContentBudgetKey.self] = newValue }
+    }
+}
+
 enum SessionListMetrics {
     /// The window budgets this much per visible session
     /// (PanelHeightMetrics.desiredHeight).
     static let heightPerSession: CGFloat = 90
 
-    static func scrollHeight(maxVisibleSessions: Int) -> CGFloat {
-        CGFloat(maxVisibleSessions) * heightPerSession
+    /// What the list's footer and the panel's padding take below the scrolling rows.
+    static let footerAllowance: CGFloat = 48
+
+    /// `budget`: the content height the host allows. Five sessions at 90pt, 450pt, do not fit in the notch's 410pt with their footer, so
+    /// the rows scroll sooner there instead of the panel running off the bottom of the window.
+    static func scrollHeight(maxVisibleSessions: Int, budget: CGFloat? = nil) -> CGFloat {
+        let natural = CGFloat(maxVisibleSessions) * heightPerSession
+        guard let budget else { return natural }
+        return min(natural, max(budget - footerAllowance, heightPerSession))
     }
 
     /// Scroll once there are more sessions than the setting shows — or fewer,
@@ -2962,10 +2982,11 @@ enum SessionListMetrics {
         sessionCount: Int,
         contentHeight: CGFloat,
         maxVisibleSessions: Int,
-        density: SessionListDensity = .comfortable
+        density: SessionListDensity = .comfortable,
+        budget: CGFloat? = nil
     ) -> Bool {
         guard !isCompletionCard else { return false }
-        let tooTall = contentHeight > scrollHeight(maxVisibleSessions: maxVisibleSessions) + 0.5
+        let tooTall = contentHeight > scrollHeight(maxVisibleSessions: maxVisibleSessions, budget: budget) + 0.5
         switch density {
         case .comfortable: return sessionCount > maxVisibleSessions || tooTall
         case .compact: return tooTall
@@ -2981,6 +3002,7 @@ struct SessionListView: View {
     /// remove-idle banner): the list scrolls that much sooner, so its footer
     /// and the panel's bottom stay in the window.
     var reservedHeight: CGFloat = 0
+    @Environment(\.agentContentBudget) private var contentBudget
     @AppStorage(SettingsKey.sessionGroupingMode) private var groupingMode = SettingsDefaults.sessionGroupingMode
     @AppStorage(SettingsKey.maxVisibleSessions) private var maxVisibleSessions = SettingsDefaults.maxVisibleSessions
     @AppStorage(SettingsKey.showUsageStats) private var showUsageStats = SettingsDefaults.showUsageStats
@@ -3068,7 +3090,8 @@ struct SessionListView: View {
             sessionCount: totalSessionCount,
             contentHeight: contentHeight + reservedHeight,
             maxVisibleSessions: maxVisibleSessions,
-            density: density
+            density: density,
+            budget: contentBudget
         )
         // Compact rows share their column widths so the status words line up.
         let fontSize = CGFloat(contentFontSize)
@@ -3166,7 +3189,7 @@ struct SessionListView: View {
 
         VStack(spacing: 0) {
             if needsScroll {
-                ThinScrollView(maxHeight: SessionListMetrics.scrollHeight(maxVisibleSessions: maxVisibleSessions) - reservedHeight) {
+                ThinScrollView(maxHeight: SessionListMetrics.scrollHeight(maxVisibleSessions: maxVisibleSessions, budget: contentBudget) - reservedHeight) {
                     content
                 }
                 .clipShape(

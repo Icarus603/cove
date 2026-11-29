@@ -13,6 +13,7 @@ You can contribute in many ways: writing code, improving documentation, reportin
   - [Before You Start](#before-you-start)
   - [Setting Up Your Environment](#setting-up-your-environment)
   - [Making Changes](#making-changes)
+  - [Smart Suppress for Another Agent App](#smart-suppress-for-another-agent-app)
   - [Pull Requests](#pull-requests)
 <!-- - [Code Style Guidelines](#code-style-guidelines) -->
 - [Reporting Bugs](#reporting-bugs)
@@ -77,6 +78,51 @@ Please submit all translations to [Crowdin](https://crowdin.com/project/boring-n
    ```bash
    git push origin feature/{your-feature-name}
    ```
+
+### Smart Suppress for Another Agent App
+
+Smart Suppress keeps a card from popping up over the session you are already looking at. How well it can do that depends on the app the agent runs in:
+
+| Level | Hosts | What Cove knows |
+|---|---|---|
+| Precise | A terminal tab (iTerm2, Ghostty, tmux...), a Claude Desktop Code session (its focus stamp), a Codex desktop thread (its window title) | Which session is on screen |
+| Coarse | An IDE's terminal, a native agent app (Cursor, Antigravity...) | Only that the app is in front |
+| Unknown | A terminal Cove cannot inspect | Nothing: the card shows |
+
+A coarse host treats "the app is in front" as "the session is in view" (Settings → Agents lets you turn that off), which is wrong when the app shows several sessions. Making a host precise takes one small adapter, and not every app can have one. Check first whether it can:
+
+1. **Does the window title change with the session?** Read it with Accessibility (`AXUIElementCopyAttributeValue(..., kAXTitleAttribute)`) while you switch sessions. (Claude Desktop's never does; the Codex desktop app's does, and that is all its adapter needs.)
+2. **Does the app write a "last focused" or "last viewed" marker somewhere?** Watch its data folder while you switch sessions in it. A script like this prints every file whose content changes:
+
+   ```python
+   import hashlib, os, sys, time
+   root = os.path.expanduser(sys.argv[1])          # e.g. ~/Library/Application Support/<App>
+   def snap():
+       out = {}
+       for d, _, files in os.walk(root):
+           for f in files:
+               p = os.path.join(d, f)
+               try: out[p] = os.stat(p).st_mtime_ns
+               except OSError: pass
+       return out
+   prev, t0 = snap(), time.time()
+   while time.time() - t0 < 60:
+       time.sleep(0.4); cur = snap()
+       for p, m in cur.items():
+           if prev.get(p) != m: print(f"{time.time()-t0:5.1f}s {p}")
+       prev = cur
+   ```
+
+   Switch session A → B, wait, B → A, wait, then another app and back. A marker that moves to the session you switched to, and to the one showing when you come back, is what Claude Desktop's `lastFocusedAt` does.
+3. **Can the app be asked?** AppleScript, a CLI, or a local server it exposes.
+
+If none of the three works, the host stays coarse. If one does, write the adapter:
+
+- **The contract** is yes, no or can't tell. "Can't tell" falls back to the coarse answer; an adapter never guesses.
+- **The model** is `Packages/AgentHub/Sources/AgentHub/ClaudeDesktopFocus.swift` (about 100 lines, reads only the files that changed) and its tests in `Packages/AgentHub/Tests/AgentHubTests/HostVisibilityTests.swift`. Hook it into `TerminalVisibilityDetector.liveIsTerminalFrontmost` and `liveIsSessionTabVisible`, and take the host out of `isCoarseHost`.
+- **Cheap and safe**: the app-level check runs on the main thread, so it must not block (no subprocess, no AppleScript). Anything slower belongs to the tab-level check, which runs on a background thread.
+
+You do not have to write Swift to help. Opening an issue with what steps 1 to 3 found for an app is enough for us to write the adapter.
 
 ### Pull Requests
 
