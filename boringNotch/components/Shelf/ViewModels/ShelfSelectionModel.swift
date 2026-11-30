@@ -40,6 +40,13 @@ final class ShelfSelectionModel: ObservableObject {
         lastAnchorID = item.id
     }
 
+    /// Replaces the selection wholesale (rubber-band selection).
+    func select(ids: Set<UUID>, in allItems: [ShelfItem]) {
+        guard ids != selectedIDs else { return }
+        selectedIDs = ids
+        lastAnchorID = allItems.first(where: { ids.contains($0.id) })?.id
+    }
+
     func toggle(_ item: ShelfItem) {
         if selectedIDs.contains(item.id) {
             selectedIDs.remove(item.id)

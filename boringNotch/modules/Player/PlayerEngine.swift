@@ -70,6 +70,7 @@ final class PlayerEngine: ObservableObject {
         static let repeatMode = "player.repeat"
         static let queue = "player.lastQueue"
         static let item = "player.lastItem"
+        static let playlist = "player.lastPlaylist"
     }
 
     private let defaults: UserDefaults
@@ -123,11 +124,22 @@ final class PlayerEngine: ObservableObject {
     // MARK: Starting playback
 
     /// Plays `start` and queues `ids` after it, in the order given (the list the user clicked in).
-    func play(ids: [UUID], start: UUID, resume: Bool = true) {
+    func play(ids: [UUID], start: UUID, resume: Bool = true, playlist: UUID? = nil) {
         queue.load(ids, start: start)
+        sourcePlaylist = playlist
         publishQueue()
         consecutiveFailures = 0
         load(start, autoplay: true, resume: resume)
+    }
+
+    /// The playlist the queue was started from, if any: every track that starts after it is remembered as that playlist's place.
+    private var sourcePlaylist: UUID? {
+        didSet { defaults.set(sourcePlaylist?.uuidString, forKey: Keys.playlist) }
+    }
+
+    private func trackStarted(_ id: UUID) {
+        library.recordPlay(id)
+        if let sourcePlaylist { library.setLastPlayed(id, inPlaylist: sourcePlaylist) }
     }
 
     /// Plays an item from the queue (a click in the queue list).
@@ -345,7 +357,7 @@ final class PlayerEngine: ObservableObject {
                 self.player.rate = self.rate
                 self.setState(.playing, "itemReady autoplay")
                 self.publishNowPlayingInfo(isPlaying: true)
-                self.library.recordPlay(id)
+                self.trackStarted(id)
             } else {
                 self.setState(.paused, "itemReady without autoplay (startWhenReady=false)")
                 self.publishNowPlayingInfo(isPlaying: false)
@@ -393,7 +405,7 @@ final class PlayerEngine: ObservableObject {
             player.play(); player.rate = rate
             setState(.playing, "repeat one")
             publishNowPlayingInfo(isPlaying: true)
-            library.recordPlay(id)
+            trackStarted(id)
         } else {
             load(target, autoplay: true, resume: false)
         }
@@ -543,6 +555,7 @@ final class PlayerEngine: ObservableObject {
         guard !ids.isEmpty else { return }
         let last = defaults.string(forKey: Keys.item).flatMap(UUID.init)
         queue.load(ids, start: last)
+        sourcePlaylist = defaults.string(forKey: Keys.playlist).flatMap(UUID.init)
         queue.repeatMode = repeatMode
         publishQueue()
         current = queue.current.flatMap { library.item($0) }

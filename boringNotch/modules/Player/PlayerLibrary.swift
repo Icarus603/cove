@@ -375,6 +375,23 @@ final class PlayerLibrary: ObservableObject {
 
     // MARK: Playlists
 
+    /// The track a playlist stopped at: the one remembered for it, or for lists played before that was kept, the member that
+    /// was played most recently.
+    func lastPlayedItemID(inPlaylist playlistID: UUID) -> UUID? {
+        guard let playlist = playlists.first(where: { $0.id == playlistID }) else { return nil }
+        if let last = playlist.lastItemID, playlist.itemIDs.contains(last) { return last }
+        return playlist.itemIDs.compactMap { id in byID[id].flatMap { items[$0].lastPlayedAt.map { (id, $0) } } }
+            .max { $0.1 < $1.1 }?.0
+    }
+
+    /// Remembers which track of a playlist was played last (ignored when the track is not in it).
+    func setLastPlayed(_ id: UUID, inPlaylist playlistID: UUID) {
+        guard let index = playlists.firstIndex(where: { $0.id == playlistID }),
+              playlists[index].itemIDs.contains(id), playlists[index].lastItemID != id else { return }
+        playlists[index].lastItemID = id
+        scheduleSave()
+    }
+
     @discardableResult
     func createPlaylist(named name: String, with ids: [UUID] = []) -> Playlist {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)

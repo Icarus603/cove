@@ -405,14 +405,24 @@ private struct LibraryPane: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 1) {
-                        ForEach(items) { item in
-                            LibraryRow(item: item, items: items, now: now)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 1) {
+                            ForEach(items) { item in
+                                LibraryRow(item: item, items: items, now: now).id(item.id)
+                            }
                         }
                     }
+                    .scrollIndicators(.hidden)
+                    // Opening a playlist brings the track it stopped at into view.
+                    .task(id: ui.filter) {
+                        guard case .playlist(let pid) = ui.filter, ui.search.isEmpty,
+                              let last = library.lastPlayedItemID(inPlaylist: pid),
+                              items.contains(where: { $0.id == last }) else { return }
+                        try? await Task.sleep(nanoseconds: 120_000_000)   // after the rows have been laid out
+                        proxy.scrollTo(last, anchor: .center)
+                    }
                 }
-                .scrollIndicators(.hidden)
             }
         }
     }
@@ -513,6 +523,12 @@ private struct LibraryRow: View {
 
     private var isCurrent: Bool { now.currentID == item.id }
     private var isMissing: Bool { library.missing.contains(item.id) }
+    private var playlistID: UUID? { if case .playlist(let id) = ui.filter { return id } else { return nil } }
+    /// The track this playlist was last playing, shown so the list says where it stopped.
+    private var isLastInPlaylist: Bool {
+        guard let playlistID else { return false }
+        return library.lastPlayedItemID(inPlaylist: playlistID) == item.id
+    }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -535,8 +551,16 @@ private struct LibraryRow: View {
                 }
             }
             Spacer(minLength: 4)
+            // Where this playlist stopped: always at the same place in the row, solid gold so it reads on the notch's black
+            // whatever the accent colour is (the accent can be a dark grey).
+            // Not on the track playing right now: that row already says where you are.
+            if isLastInPlaylist && !isCurrent {
+                Text("Last played").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.black).fixedSize()
+                    .padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(Color.coveGold))
+            }
             if item.kind == .video { Image(systemName: "film").font(.system(size: 9)).foregroundStyle(.tertiary) }
             Text(PlayerFormat.clock(item.duration)).font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
+                .frame(width: 46, alignment: .trailing)
             // Everything the right-click menu has, where it can be seen.
             Menu { RowMenu(item: item, items: items) } label: {
                 Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.white.opacity(0.85)).frame(width: 20, height: 22).contentShape(Rectangle())
@@ -551,14 +575,14 @@ private struct LibraryRow: View {
         .overlay(alignment: .bottomLeading) {
             if item.progress > 0.01, item.progress < 0.99 {
                 GeometryReader { geo in
-                    Capsule().fill(Color.effectiveAccent.opacity(0.7)).frame(width: geo.size.width * item.progress, height: 1.5).offset(y: geo.size.height - 2)
+                    Capsule().fill(Color.coveGold).frame(width: geo.size.width * item.progress, height: 2).offset(y: geo.size.height - 2.5)
                 }
             }
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         // One click plays. Choosing several rows is for the library window (Manage Library…), not for this list.
-        .onTapGesture { ui.play(item, in: items) }
+        .onTapGesture { ui.play(item, in: items, playlist: playlistID) }
         .contextMenu { RowMenu(item: item, items: items) }
     }
 }
@@ -601,7 +625,7 @@ private struct RowMenu: View {
     @ObservedObject private var ui = PlayerUI.shared
 
     var body: some View {
-        Button { ui.play(item, in: items) } label: { Label("Play", systemImage: "play.fill") }
+        Button { ui.play(item, in: items, playlist: { if case .playlist(let id) = ui.filter { return id } else { return nil } }()) } label: { Label("Play", systemImage: "play.fill") }
         Button { PlayerEngine.shared.playNext(item.id) } label: { Label("Play next", systemImage: "text.insert") }
         Button { PlayerEngine.shared.enqueue(item.id) } label: { Label("Add to queue", systemImage: "text.append") }
         Divider()

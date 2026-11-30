@@ -175,8 +175,8 @@ final class PlayerUI: ObservableObject {
     // MARK: Playing
 
     /// Double-click on a row: plays it with the rest of the list queued after it.
-    func play(_ item: MediaItem, in list: [MediaItem]) {
-        engine.play(ids: list.map(\.id), start: item.id, resume: UserDefaults.standard.bool(forKey: PlayerSettingsKey.resume))
+    func play(_ item: MediaItem, in list: [MediaItem], playlist: UUID? = nil) {
+        engine.play(ids: list.map(\.id), start: item.id, resume: UserDefaults.standard.bool(forKey: PlayerSettingsKey.resume), playlist: playlist)
         if item.kind == .video, !placementIsWindow, !isPoppedOut { mode = .video }
     }
 

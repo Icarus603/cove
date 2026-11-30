@@ -173,5 +173,5 @@ final class PlayerManagerModel: ObservableObject {
         return !selection.contains(first.id) || selection.count < rows.count && rows.drop(while: { selection.contains($0.id) }).count > 0
     }
 
-    func play(_ item: MediaItem) { PlayerUI.shared.play(item, in: rows) }
+    func play(_ item: MediaItem) { PlayerUI.shared.play(item, in: rows, playlist: playlistID) }
 }

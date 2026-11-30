@@ -13,6 +13,8 @@ extension Color {
     static let coveAccent = Color(red: 0.29, green: 0.37, blue: 0.91)
     /// A soft amber for "file missing" and similar warnings: noticeable without shouting like system orange.
     static let coveWarning = Color(red: 0.91, green: 0.66, blue: 0.33)
+    /// Gold marks where listening stopped (the "Last played" tag and each row's progress bar): it reads on the notch's black whatever the accent colour is.
+    static let coveGold = Color(red: 1, green: 0.8, blue: 0.2)
 
     static var effectiveAccent: Color {
         if Defaults[.useCustomAccentColor],

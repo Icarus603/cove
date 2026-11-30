@@ -54,6 +54,8 @@ struct Playlist: Codable, Identifiable, Equatable {
     var id = UUID()
     var name: String
     var itemIDs: [UUID] = []
+    /// The track of this playlist that started playing last, so the list can show where it stopped.
+    var lastItemID: UUID?
 }
 
 /// What a file name says about whether it can be played.

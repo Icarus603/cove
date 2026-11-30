@@ -282,6 +282,10 @@ struct PlayerManagerView: View {
         HStack(spacing: 7) {
             Image(systemName: item.kind == .video ? "film" : "waveform").foregroundStyle(.secondary).frame(width: 16)
             Text(item.title).lineLimit(1)
+            if let playlistID = model.playlistID, library.lastPlayedItemID(inPlaylist: playlistID) == item.id {
+                Text("Last played").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.black)
+                    .padding(.horizontal, 6).padding(.vertical, 1).background(Capsule().fill(Color.coveGold))
+            }
             if library.missing.contains(item.id) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.coveWarning).font(.system(size: 11)).help(Text("File missing"))
             }

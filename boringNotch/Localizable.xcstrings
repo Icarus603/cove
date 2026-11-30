@@ -35443,6 +35443,28 @@
         }
       }
     },
+    "Last played": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last played"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次播到"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次播到"
+          }
+        }
+      }
+    },
     "File missing": {
       "localizations": {
         "en": {

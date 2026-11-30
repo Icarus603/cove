@@ -260,6 +260,12 @@ private struct DraggableClickHandler<Content: View>: NSViewRepresentable {
             onClick?(event, self)
         }
         
+        /// Swallow the release: left to the responder chain it reaches the shelf panel's tap-to-clear gesture and wipes the
+        /// selection the press just made, so ⌘/⇧ selection never stayed highlighted.
+        override func mouseUp(with event: NSEvent) {
+            mouseDownEvent = nil
+        }
+
         override func mouseDragged(with event: NSEvent) {
             guard let mouseDownEvent = mouseDownEvent else {
                 super.mouseDragged(with: event)
@@ -297,15 +303,16 @@ private struct DraggableClickHandler<Content: View>: NSViewRepresentable {
             var draggingItems: [NSDraggingItem] = []
 
             for dragItem in itemsToDrag {
-                if let pasteboardItem = createPasteboardItem(for: dragItem) {
-                    let draggingItem = NSDraggingItem(pasteboardWriter: pasteboardItem)
+                if let writer = createPasteboardWriter(for: dragItem) {
+                    let draggingItem = NSDraggingItem(pasteboardWriter: writer)
 
                     // Use the drag preview image
                     if dragPreviewImage == nil { dragPreviewImage = renderPreview?() }
                     let image = dragPreviewImage ?? dragItem.icon
+                    let stagger = CGFloat(min(draggingItems.count, 4)) * 6
                     let imageFrame = NSRect(
-                        x: 0,
-                        y: 0,
+                        x: stagger,
+                        y: -stagger,
                         width: image.size.width,
                         height: image.size.height
                     )
@@ -320,7 +327,7 @@ private struct DraggableClickHandler<Content: View>: NSViewRepresentable {
             beginDraggingSession(with: draggingItems, event: event, source: self)
         }
         
-        private func createPasteboardItem(for item: ShelfItem) -> NSPasteboardItem? {
+        private func createPasteboardWriter(for item: ShelfItem) -> NSPasteboardWriting? {
             let pasteboardItem = NSPasteboardItem()
 
             switch item.kind {
@@ -336,9 +343,8 @@ private struct DraggableClickHandler<Content: View>: NSViewRepresentable {
                     Log.debug("Started security-scoped access for drag: \(url.path)")
                 }
                 
-                pasteboardItem.setString(url.absoluteString, forType: .fileURL)
-                pasteboardItem.setString(url.path, forType: .string)
-                return pasteboardItem
+                // A file goes out as an NSURL writer, the form receivers expect when several files are dragged at once.
+                return url as NSURL
 
             case .text(let string):
                 pasteboardItem.setString(string, forType: .string)

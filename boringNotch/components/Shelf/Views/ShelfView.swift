@@ -14,6 +14,8 @@ struct ShelfView: View {
     @StateObject var selection = ShelfSelectionModel.shared
     @StateObject private var quickLookService = QuickLookService()
     private let spacing: CGFloat = 8
+    @State private var itemFrames: [UUID: CGRect] = [:]
+    @State private var marquee: CGRect?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -64,7 +66,48 @@ struct ShelfView: View {
                 transaction.animation = vm.animation
             }
             .contentShape(Rectangle())
-            .onTapGesture { selection.clear() }
+            .gesture(SpatialTapGesture().onEnded { tap in
+                if !isOnItem(tap.location) { selection.clear() }
+            })
+            .coordinateSpace(name: Self.panelSpace)
+            .onPreferenceChange(ItemFramePreferenceKey.self) { itemFrames = $0 }
+            .gesture(marqueeGesture)
+            .overlay {
+                if let marquee {
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(Color.effectiveAccent.opacity(0.15))
+                        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.effectiveAccent.opacity(0.8), lineWidth: 1))
+                        .frame(width: marquee.width, height: marquee.height)
+                        .position(x: marquee.midX, y: marquee.midY)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+
+    private func isOnItem(_ point: CGPoint) -> Bool {
+        itemFrames.values.contains { $0.contains(point) }
+    }
+
+    private static let panelSpace = "shelfPanel"
+
+    /// Drag across empty space to select every item the rectangle touches, so a group can then be dragged out at once.
+    private var marqueeGesture: some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.panelSpace))
+            .onChanged { value in
+                // SwiftUI sees presses that land on an item too (the item's own view only handles them for AppKit). A
+                // press that starts on an item is a file drag, never a marquee, which would also shrink the selection to it.
+                guard !isOnItem(value.startLocation) else { return }
+                let rect = CGRect(
+                    x: min(value.startLocation.x, value.location.x),
+                    y: min(value.startLocation.y, value.location.y),
+                    width: abs(value.location.x - value.startLocation.x),
+                    height: abs(value.location.y - value.startLocation.y)
+                )
+                marquee = rect
+                let hit = Set(itemFrames.filter { $0.value.intersects(rect) }.keys)
+                selection.select(ids: hit, in: tvm.items)
+            }
+            .onEnded { _ in marquee = nil }
     }
 
     var content: some View {
@@ -88,6 +131,12 @@ struct ShelfView: View {
                         ForEach(tvm.items) { item in
                             ShelfItemView(item: item)
                                 .environmentObject(quickLookService)
+                                .background(GeometryReader { proxy in
+                                    Color.clear.preference(
+                                        key: ItemFramePreferenceKey.self,
+                                        value: [item.id: proxy.frame(in: .named(Self.panelSpace))]
+                                    )
+                                })
                         }
                     }
                 }
@@ -98,5 +147,12 @@ struct ShelfView: View {
         .onAppear {
             ShelfStateViewModel.shared.cleanupInvalidItems()
         }
+    }
+}
+
+private struct ItemFramePreferenceKey: PreferenceKey {
+    static var defaultValue: [UUID: CGRect] = [:]
+    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
+        value.merge(nextValue()) { $1 }
     }
 }
