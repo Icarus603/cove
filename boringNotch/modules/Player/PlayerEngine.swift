@@ -133,7 +133,7 @@ final class PlayerEngine: ObservableObject {
     }
 
     /// The playlist the queue was started from, if any: every track that starts after it is remembered as that playlist's place.
-    private var sourcePlaylist: UUID? {
+    @Published private(set) var sourcePlaylist: UUID? {
         didSet { defaults.set(sourcePlaylist?.uuidString, forKey: Keys.playlist) }
     }
 
@@ -318,6 +318,7 @@ final class PlayerEngine: ObservableObject {
         setState(.loading, "load(autoplay: \(autoplay))")
         startWhenReady = autoplay
         resumeAt = resume ? item.resumePosition : 0
+        if autoplay, resumeAt == 0 { library.recordPosition(id, 0) }   // played from the start: no longer "finished"
         lastSavedAt = 0
 
         let playerItem = AVPlayerItem(url: url)
@@ -396,11 +397,14 @@ final class PlayerEngine: ObservableObject {
 
     private func itemEnded(_ id: UUID) {
         guard current?.id == id else { return }
-        library.recordPosition(id, 0)   // finished: next time starts from the beginning
+        // Finished: the list shows it full. A track left in its last seconds already starts from the beginning next time
+        // (see resumePosition), and its position is zeroed when it is played again.
+        library.recordPosition(id, library.item(id)?.duration ?? 0)
         guard let target = queue.advance(natural: true) else { stopAtEnd(); return }
         publishQueue()
         if target == id {
             seek(to: 0)
+            library.recordPosition(id, 0)
             pauseExternalMediaIfPlaying()
             player.play(); player.rate = rate
             setState(.playing, "repeat one")

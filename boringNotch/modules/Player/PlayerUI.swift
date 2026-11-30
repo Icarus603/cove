@@ -17,10 +17,13 @@ import UniformTypeIdentifiers
 final class PlayerNowPlaying: ObservableObject {
     @Published private(set) var currentID: UUID?
     @Published private(set) var isPlaying = false
+    /// The playlist playback was started from, if any.
+    @Published private(set) var sourcePlaylist: UUID?
     private var observers: Set<AnyCancellable> = []
 
     init(engine: PlayerEngine) {
         engine.$current.map { $0?.id }.removeDuplicates().sink { [weak self] in self?.currentID = $0 }.store(in: &observers)
+        engine.$sourcePlaylist.removeDuplicates().sink { [weak self] in self?.sourcePlaylist = $0 }.store(in: &observers)
         engine.$state.map { $0 == .playing }.removeDuplicates().sink { [weak self] in self?.isPlaying = $0 }.store(in: &observers)
     }
 }

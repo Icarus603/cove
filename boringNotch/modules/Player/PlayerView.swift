@@ -407,7 +407,7 @@ private struct LibraryPane: View {
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        LazyVStack(spacing: 1) {
+                        LazyVStack(spacing: 6) {
                             ForEach(items) { item in
                                 LibraryRow(item: item, items: items, now: now).id(item.id)
                             }
@@ -526,17 +526,19 @@ private struct LibraryRow: View {
     private var playlistID: UUID? { if case .playlist(let id) = ui.filter { return id } else { return nil } }
     /// The track this playlist was last playing, shown so the list says where it stopped.
     private var isLastInPlaylist: Bool {
-        guard let playlistID else { return false }
+        // While this playlist is the one playing, the current row says where you are. Going by the remembered track instead
+        // would flash it on the old row for the moment before the new one has started.
+        guard let playlistID, now.sourcePlaylist != playlistID else { return false }
         return library.lastPlayedItemID(inPlaylist: playlistID) == item.id
     }
 
     var body: some View {
         HStack(spacing: 8) {
-            Thumbnail(item: item, size: 28)
+            Thumbnail(item: item, size: 34)
                 .overlay {
                     if isCurrent {
                         RoundedRectangle(cornerRadius: 5).fill(Color.black.opacity(0.55))
-                        Image(systemName: now.isPlaying ? "waveform" : "pause.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.effectiveAccent)
+                        Image(systemName: now.isPlaying ? "waveform" : "pause.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.white)
                             .symbolEffect(.variableColor.iterative, isActive: now.isPlaying)
                     } else if hovering {
                         RoundedRectangle(cornerRadius: 5).fill(Color.black.opacity(0.5))
@@ -544,10 +546,10 @@ private struct LibraryRow: View {
                     }
                 }
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.title).font(.system(size: 11, weight: isCurrent ? .bold : .medium)).foregroundStyle(isCurrent ? Color.effectiveAccent : .white).lineLimit(1)
+                Text(item.title).font(.system(size: 11, weight: isCurrent ? .bold : .medium)).foregroundStyle(Color.white).lineLimit(1)
                 HStack(spacing: 4) {
                     if isMissing { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 8)).foregroundStyle(Color.coveWarning) }
-                    Text(isMissing ? String(localized: "File missing") : item.detail).font(.system(size: 9)).foregroundStyle(isMissing ? Color.coveWarning : .secondary).lineLimit(1)
+                    Text(isMissing ? String(localized: "File missing") : (item.detail.isEmpty ? " " : item.detail)).font(.system(size: 9)).foregroundStyle(isMissing ? Color.coveWarning : .secondary).lineLimit(1)
                 }
             }
             Spacer(minLength: 4)
@@ -569,21 +571,47 @@ private struct LibraryRow: View {
             .opacity(hovering ? 1 : 0)
             .help(Text("More"))
         }
-        .padding(.horizontal, 6).padding(.vertical, 3)
-        .frame(height: 34)
-        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(isCurrent ? Color.effectiveAccent.opacity(0.16) : (hovering ? Color.white.opacity(0.07) : .clear)))
+        .padding(.horizontal, 7).padding(.vertical, 4)
+        .frame(height: 42)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(isCurrent ? Color.white.opacity(0.13) : (hovering ? Color.white.opacity(0.07) : .clear)))
         .overlay(alignment: .bottomLeading) {
-            if item.progress > 0.01, item.progress < 0.99 {
-                GeometryReader { geo in
-                    Capsule().fill(Color.coveGold).frame(width: geo.size.width * item.progress, height: 2).offset(y: geo.size.height - 2.5)
-                }
-            }
+            // The row that is playing follows the clock; the others show where they were left.
+            if isCurrent { LiveRowProgress(item: item) } else { RowProgressBar(progress: item.progress) }
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         // One click plays. Choosing several rows is for the library window (Manage Library…), not for this list.
         .onTapGesture { ui.play(item, in: items, playlist: playlistID) }
         .contextMenu { RowMenu(item: item, items: items) }
+    }
+}
+
+/// The thin gold bar under a row, in the gap before the next one, so it never sits on the row's own highlight.
+private struct RowProgressBar: View {
+    let progress: Double
+    /// A row shows a bar once it is past 1%, so a track barely touched is not marked; a finished one shows it full.
+    /// The playing row shows it from the first second to the last: a threshold there would leave a gap and then jump in.
+    var live = false
+
+    var body: some View {
+        if live ? progress > 0 : progress > 0.01 {
+            GeometryReader { geo in
+                Capsule().fill(Color.coveGold).frame(width: max(geo.size.width - 16, 0) * progress, height: 2).offset(x: 8, y: geo.size.height + 2)
+            }
+        }
+    }
+}
+
+/// The bar of the playing row, read from the player's clock. The library only gets the position every five seconds, so a bar
+/// taken from it moves in jumps. Only this one row watches the clock; watching it from every row would redraw the whole list
+/// four times a second.
+private struct LiveRowProgress: View {
+    let item: MediaItem
+    @ObservedObject private var engine = PlayerEngine.shared
+
+    var body: some View {
+        let length = engine.duration > 0 ? engine.duration : item.duration
+        RowProgressBar(progress: length > 0 ? min(max(engine.time / length, 0), 1) : item.progress, live: true)
     }
 }
 

@@ -160,6 +160,9 @@ Keys are left alone while you are typing in a note or a search field.
 **Drag files onto the notch** to park them on the Shelf, then drag them out into another app, or send them with AirDrop. In
 Cove, dropping always means the Shelf; the Player and Photos libraries use their **Add** buttons.
 
+**Several at once:** drag across empty space on the Shelf to draw a selection box (or **Command**-click and **Shift**-click
+items), then drag any selected item and the whole group comes out together.
+
 ## Features
 
 | Tab | What it is |
@@ -178,7 +181,8 @@ Cove, dropping always means the Shelf; the Player and Photos libraries use their
 - **Formats:** mp3, m4a, aac, flac, wav, aiff, caf, mp4, m4v and mov, played by the system's media engine.
 - **Library:** files or whole folders; tags and cover art read for you; search, filter, sort; resumes where each file was left.
 - **Playlists:** arrange by hand, by file name or by title; add straight into one from the Add dialog; select many in the library
-  window.
+  window. A gold **Last played** tag shows the episode a playlist stopped at, and opening it scrolls there.
+- **Progress:** a thin gold bar under each row shows how far you got (live on the row that is playing, full once finished).
 - **Playing:** shuffle, repeat, speed, volume, audio and subtitle tracks, an up-next queue.
 - **Video:** in the notch, in a resizable pop-out window, or full screen, with controls that fade.
 - **Mini player:** a small cover (or the live video) beside the closed notch while something plays.
