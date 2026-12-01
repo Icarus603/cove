@@ -573,10 +573,10 @@ private struct LibraryRow: View {
         }
         .padding(.horizontal, 7).padding(.vertical, 4)
         .frame(height: 42)
-        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(isCurrent ? Color.white.opacity(0.13) : (hovering ? Color.white.opacity(0.07) : .clear)))
-        .overlay(alignment: .bottomLeading) {
-            // The row that is playing follows the clock; the others show where they were left.
-            if isCurrent { LiveRowProgress(item: item) } else { RowProgressBar(progress: item.progress) }
+        .background {
+            // The row itself is the progress bar: a dim wine-red fill from the left edge up to where the track was left.
+            let base = isCurrent ? Color.white.opacity(0.13) : (hovering ? Color.white.opacity(0.07) : .clear)
+            if isCurrent { LiveRowFill(item: item, base: base) } else { RowFill(progress: item.progress, base: base) }
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
@@ -586,32 +586,39 @@ private struct LibraryRow: View {
     }
 }
 
-/// The thin gold bar under a row, in the gap before the next one, so it never sits on the row's own highlight.
-private struct RowProgressBar: View {
+/// A row's background: its own highlight, with a dim wine-red fill over the part of the track already played.
+private struct RowFill: View {
     let progress: Double
-    /// A row shows a bar once it is past 1%, so a track barely touched is not marked; a finished one shows it full.
-    /// The playing row shows it from the first second to the last: a threshold there would leave a gap and then jump in.
+    let base: Color
+    /// A row is marked once it is past 1%, so a track barely touched is not; a finished one is filled all the way.
+    /// The playing row is marked from the first second: a threshold there would leave a gap and then jump in.
     var live = false
 
     var body: some View {
-        if live ? progress > 0 : progress > 0.01 {
-            GeometryReader { geo in
-                Capsule().fill(Color.coveGold).frame(width: max(geo.size.width - 16, 0) * progress, height: 2).offset(x: 8, y: geo.size.height + 2)
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        shape.fill(base)
+            .overlay(alignment: .leading) {
+                if live ? progress > 0 : progress > 0.01 {
+                    GeometryReader { geo in
+                        Rectangle().fill(Color(red: 0.30, green: 0.03, blue: 0.10)).frame(width: geo.size.width * min(progress, 1))
+                    }
+                }
             }
-        }
+            .clipShape(shape)
     }
 }
 
-/// The bar of the playing row, read from the player's clock. The library only gets the position every five seconds, so a bar
+/// The playing row's fill, read from the player's clock. The library only gets the position every five seconds, so a fill
 /// taken from it moves in jumps. Only this one row watches the clock; watching it from every row would redraw the whole list
 /// four times a second.
-private struct LiveRowProgress: View {
+private struct LiveRowFill: View {
     let item: MediaItem
+    let base: Color
     @ObservedObject private var engine = PlayerEngine.shared
 
     var body: some View {
         let length = engine.duration > 0 ? engine.duration : item.duration
-        RowProgressBar(progress: length > 0 ? min(max(engine.time / length, 0), 1) : item.progress, live: true)
+        RowFill(progress: length > 0 ? min(max(engine.time / length, 0), 1) : item.progress, base: base, live: true)
     }
 }
 
