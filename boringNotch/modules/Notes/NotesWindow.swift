@@ -222,6 +222,7 @@ struct NotesWindowView: View {
                     if let note = current { noteMenu(note) }
                     ToolbarIconButton(symbol: "square.and.pencil", help: "New Note") { newNote() }
                         .keyboardShortcut("n", modifiers: .command)
+                        .offset(y: -1)   // measured: the pencil's tip sticks up, which makes its square sit lower than the other icons
                 }
             }
             .padding(.leading, ImmersiveChrome.leadingInsetForButtons).padding(.trailing, 16)
@@ -248,9 +249,11 @@ struct NotesWindowView: View {
             Divider()
             Button(role: .destructive) { store.delete(note.id); selection = store.notes.first?.id } label: { Label("Move to Trash", systemImage: "trash") }
         } label: {
-            Image(systemName: "ellipsis.circle").font(.system(size: 13)).frame(width: ToolbarMetrics.height, height: ToolbarMetrics.height).contentShape(Rectangle())
+            // The same 28 pt square as ToolbarIconButton, so the two icons at the right are level with each other and with the list button.
+            Image(systemName: "ellipsis.circle").font(.system(size: 13, weight: .regular)).frame(width: ToolbarMetrics.height, height: ToolbarMetrics.height).contentShape(Rectangle())
+                .offset(y: 0.5)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .help(Text("More"))
     }
 

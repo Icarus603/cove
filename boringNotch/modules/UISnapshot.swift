@@ -284,6 +284,47 @@ enum UISnapshot {
             if env["COVE_SHOT_NOTES_LOGIC"] != nil {
                 try? notesChecks().write(toFile: dir + "/notes_logic.txt", atomically: true, encoding: .utf8)
             }
+            // COVE_SHOT_RAISE_TEST=1 (with COVE_NOTES_SANDBOX): clicking the notch while another app is in front must not bring Cove's own
+            // windows (the Notes window) in front of that app. Opens the window, puts the app that was in front back in front, clicks
+            // the notch the way a press does, and writes who owns the topmost ordinary window afterwards. Then quits.
+            if env["COVE_SHOT_RAISE_TEST"] != nil {
+                let other = NSWorkspace.shared.frontmostApplication
+                NotesWindowController.shared.show()
+                await sleep(1.5)
+                other?.activate(options: [.activateIgnoringOtherApps])
+                await sleep(1.2)
+                func topWindows() -> [String] {
+                    let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+                    return info.filter { ($0[kCGWindowLayer as String] as? Int) == 0 }.prefix(4).map { $0[kCGWindowOwnerName as String] as? String ?? "?" }
+                }
+                let activeBefore = NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
+                let topBefore = topWindows()
+                var lines = ["front app before the press: \(activeBefore)", "top windows before the press: \(topBefore.joined(separator: ", "))"]
+                if let sky = NSApp.windows.first(where: { $0 is BoringNotchSkyLightWindow }) as? BoringNotchSkyLightWindow {
+                    // A real press (posted through the window server, as the mouse makes it) on the notch, not a call into the app: the
+                    // system itself activates the app for it, before any of this code runs.
+                    AppModules.present(moduleID: "builtin.shelf")   // the Shelf open, as when something is dragged out of it
+                    await sleep(1.5)
+                    let point = CGPoint(x: sky.frame.midX, y: (NSScreen.main?.frame.height ?? 0) - sky.frame.maxY + 110)
+                    for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+                        CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+                        await sleep(0.1)
+                    }
+                    await sleep(1.0)
+                    lines.append("pressed the notch at \(Int(point.x)),\(Int(point.y))")
+                } else { lines.append("no notch window") }
+                let topAfter = topWindows()
+                let activeAfter = NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
+                lines.append("top windows after the press: \(topAfter.joined(separator: ", "))")
+                lines.append("active app after the press: \(activeAfter)")
+                // What matters: the press does not make Cove the active app, and does not change which window is in front.
+                lines.append(activeAfter == activeBefore && topAfter == topBefore ? "RESULT: PASS" : "RESULT: FAIL, the press moved the front from \(activeBefore) / \(topBefore.first ?? "?")")
+                try? lines.joined(separator: "\n").write(toFile: dir + "/raise_test.txt", atomically: true, encoding: .utf8)
+                NotesWindowController.shared.window?.close()
+                try? "done".write(toFile: dir + "/DONE", atomically: true, encoding: .utf8)
+                NSApp.terminate(nil)
+                return
+            }
             // COVE_SHOT_NOTES_WINDOW=1 (with COVE_NOTES_SANDBOX=<folder>): the real Notes window and the Photos window, each on screen for a
             // moment and captured as the window itself, to compare the title bars. Then quit.
             if env["COVE_SHOT_NOTES_WINDOW"] != nil {

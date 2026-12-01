@@ -135,7 +135,10 @@ class BoringNotchSkyLightWindow: NSPanel {
     func beginKeyInput() {
         allowKeyInput = true
         KeyboardPresentation.acquire(self)
-        NSApp.activate(ignoringOtherApps: true)
+        // The notch is a panel that takes the keyboard without the app being active. While Cove has windows of its own open (Notes,
+        // Photos, the Player's library), making the app active would bring them in front of whatever the user is in, and with Stage
+        // Manager move that app aside: a file dragged out of the Shelf then could not be dropped on the app it was meant for.
+        if !AppActivation.hasOpenWindows { NSApp.activate(ignoringOtherApps: true) }
         makeKeyAndOrderFront(nil)
         if let contentView, firstResponder == nil || firstResponder === self {
             makeFirstResponder(contentView)
