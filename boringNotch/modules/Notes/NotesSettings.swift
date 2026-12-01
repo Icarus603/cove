@@ -20,9 +20,8 @@ struct NotesSettings: View {
                 HStack {
                     Button("Show in Finder") {
                         store.flush()
-                        NSWorkspace.shared.activateFileViewerSelecting([store.fileURL])
+                        NSWorkspace.shared.open(store.rootURL)
                     }
-                    .disabled(store.notes.isEmpty)
                     Button("Export all as Markdown…", action: exportAll).disabled(store.notes.isEmpty)
                     Spacer()
                     Button("Remove everything…", role: .destructive) { confirmClear = true }.disabled(store.notes.isEmpty)
@@ -31,7 +30,7 @@ struct NotesSettings: View {
                 Text("Library")
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Notes are plain text, kept on this Mac in one file in Cove's folder. Nothing is sent anywhere.")
+                    Text("Notes are Markdown files, one per note, kept on this Mac in Cove's Notes folder. Nothing is sent anywhere.")
                     if let exported { Text(exported) }
                 }
                 .font(.caption).foregroundStyle(.secondary)

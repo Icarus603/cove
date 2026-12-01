@@ -68,6 +68,7 @@ struct NotesView: View {
                 }
                 .buttonStyle(.plain)
                 .help(Text("New Note"))
+                PlayerIconButton(symbol: "macwindow", size: 12, help: "Open in Window") { NotesWindowController.shared.show(noteID: store.selectedID) }
             }
             if shown.isEmpty {
                 Text("No matching notes").font(.system(size: 11)).foregroundStyle(.secondary)
@@ -170,6 +171,10 @@ struct NotesView: View {
                     .padding(.horizontal, 14).frame(height: 26)
                     .background(Capsule().fill(Color.white.opacity(0.92)))
                     .foregroundStyle(Color.black)
+            }
+            .buttonStyle(.plain)
+            Button { NotesWindowController.shared.show() } label: {
+                Text("Open Notes Window").font(.system(size: 10, weight: .medium)).foregroundStyle(Color.white.opacity(0.7))
             }
             .buttonStyle(.plain)
         }

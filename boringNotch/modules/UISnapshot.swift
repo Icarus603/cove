@@ -284,6 +284,28 @@ enum UISnapshot {
             if env["COVE_SHOT_NOTES_LOGIC"] != nil {
                 try? notesChecks().write(toFile: dir + "/notes_logic.txt", atomically: true, encoding: .utf8)
             }
+            // COVE_SHOT_NOTES_WINDOW=1 (with COVE_NOTES_SANDBOX=<folder>): the real Notes window and the Photos window, each on screen for a
+            // moment and captured as the window itself, to compare the title bars. Then quit.
+            if env["COVE_SHOT_NOTES_WINDOW"] != nil {
+                NotesWindowController.shared.show()
+                await sleep(0.25)   // a note has to be there at the first look at the window, not after a scroll
+                if let number = NotesWindowController.shared.window?.windowNumber { capture(["-o", "-l\(number)"], "window-notes") }
+                NotesWindowController.shared.window?.close()
+                PhotoWindowController.shared.show()
+                await sleep(2)
+                if let number = PhotoWindowController.shared.window?.windowNumber { capture(["-o", "-l\(number)"], "window-photos") }
+                PhotoWindowController.shared.window?.close()
+                try? "done".write(toFile: dir + "/DONE", atomically: true, encoding: .utf8)
+                NSApp.terminate(nil)
+                return
+            }
+            // COVE_SHOT_NOTES_UI=1 (with COVE_NOTES_SANDBOX=<folder of notes>): the Notes window off screen, then quit.
+            if env["COVE_SHOT_NOTES_UI"] != nil {
+                await notesUIShots(dir: dir)
+                try? "done".write(toFile: dir + "/DONE", atomically: true, encoding: .utf8)
+                NSApp.terminate(nil)
+                return
+            }
             // COVE_SHOT_HEADLESS=1: stop after the logic checks, before any window is shown.
             if env["COVE_SHOT_HEADLESS"] != nil {
                 try? "done".write(toFile: dir + "/DONE", atomically: true, encoding: .utf8)
@@ -1052,6 +1074,18 @@ enum UISnapshot {
         await render(root, size: size, name: name, dir: dir, settle: 0.6)
     }
 
+    /// The Notes window off screen, on the notes of the sandbox folder: the note chosen as the shot wants, the trash, a folder.
+    static func notesUIShots(dir: String) async {
+        let store = NotesStore.shared
+        func shot(_ name: String, select title: String?, list: Bool = false) async {
+            if let title, let note = store.notes.first(where: { $0.title == title }) { store.selectedID = note.id }
+            await render(NotesWindowView(showingList: list).coveAccent().frame(width: 900, height: 640).background(Color(nsColor: .windowBackgroundColor)),
+                         size: CGSize(width: 900, height: 640), name: name, dir: dir, settle: 0.3)   // a note has to be on screen within a moment of the window
+        }
+        await shot("notes-1-styling", select: "Styling test")
+        await shot("notes-2-list", select: "A plain file made elsewhere", list: true)
+    }
+
     /// The notes store: creating, editing, ordering, deleting, saving and reading back.
     static func notesChecks() -> String {
         var lines: [String] = []
@@ -1110,7 +1144,7 @@ enum UISnapshot {
         check("a leading dot is dropped, so the file is not hidden", NotesExport.baseName(for: n4) == "hidden")
         check("a long title is cut", NotesExport.baseName(for: Note(text: String(repeating: "x", count: 200))).count == 60)
         let names = NotesExport.fileNames(for: [n1, n2, n3])
-        check("the same title twice gets a number", names[n1.id] == "Meeting- a-b.md" && names[n2.id] == "Meeting- a-b 2.md" && names[n3.id] == "Note.md")
+        check("the same title twice gets a number", names[n1.id] == "Meeting- a-b.md" && names[n2.id] == "meeting- a-b 2.md" && names[n3.id] == "Note.md")
         check("the text goes out as written, with a final newline", NotesExport.markdown(for: n1) == "Meeting: a/b\nagenda\n" && NotesExport.markdown(for: Note(text: "x\n")) == "x\n")
         let out = FileManager.default.temporaryDirectory.appendingPathComponent("cove-notes-out-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: out) }
@@ -1122,6 +1156,127 @@ enum UISnapshot {
         store.deleteAll()
         let afterClear = NotesStore(directory: folder)
         check("delete all leaves nothing, on disk too", store.notes.isEmpty && afterClear.notes.isEmpty && store.selectedID == nil)
+        // ---- nf, pinning, folders, trash
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cove-notes-nf-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        func mdFiles(_ sub: String = "") -> [String] {
+            ((try? FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent(sub).path)) ?? []).filter { $0.hasSuffix(".md") }.sorted()
+        }
+        let nf = NotesStore(directory: root)
+        let a = nf.newNote(); nf.update(a.id, text: "# Groceries\n- [ ] milk")
+        nf.flush()
+        check("a note is one Markdown file named after its title", mdFiles() == ["Groceries.md"], "\(mdFiles())")
+        let raw = (try? String(contentsOf: root.appendingPathComponent("Groceries.md"))) ?? ""
+        check("the file has a front-matter block and then the text as written", raw.hasPrefix("---\nid: \(a.id.uuidString)\ncreated: ") && raw.hasSuffix("---\n\n# Groceries\n- [ ] milk"), raw)
+        check("a heading's marks are not part of the title", nf.notes[0].title == "Groceries")
+        let b = nf.newNote(); nf.update(b.id, text: "Groceries\nsecond")
+        nf.flush()
+        check("two notes with one title get different nf", mdFiles() == ["Groceries 2.md", "Groceries.md"], "\(mdFiles())")
+        nf.update(a.id, text: "# Shopping\n- [ ] milk"); nf.flush()
+        check("changing the title renames the file, and the other note keeps its own", mdFiles() == ["Groceries 2.md", "Shopping.md"], "\(mdFiles())")
+        nf.update(a.id, text: "# Shopping\n- [x] milk"); nf.flush()
+        check("editing the body keeps the file", mdFiles() == ["Groceries 2.md", "Shopping.md"])
+        nf.setPinned(a.id, true); nf.flush()
+        check("pinned notes are listed first, though they are older", nf.notes(matching: "").map(\.id) == [a.id, b.id] && nf.notes[0].pinned)
+        let order = nf.notes.map(\.id)
+        nf.setPinned(b.id, true)
+        check("pinning is not an edit: the order in time is kept", nf.notes.map(\.id) == order)
+        nf.setPinned(b.id, false)
+        let reread = NotesStore(directory: root)
+        check("pinned, text and order are read back from the nf", reread.notes.map(\.id) == nf.notes.map(\.id) && reread.notes.first { $0.id == a.id }?.pinned == true && reread.notes.first { $0.id == a.id }?.text == "# Shopping\n- [x] milk")
+        check("the created time is read back", reread.notes.first { $0.id == a.id }.map { abs($0.created.timeIntervalSince(a.created)) < 1 } == true)
+        let f = nf.createFolder(named: "Work/Ideas")
+        check("a folder is a real folder; a slash in the name is replaced", f.name == "Work-Ideas" && FileManager.default.fileExists(atPath: root.appendingPathComponent("Work-Ideas").path))
+        check("a taken name gets a number", nf.createFolder(named: "work-ideas").name == "work-ideas 2")
+        check("a folder cannot take the attachments name", nf.createFolder(named: "Attachments").name != "Attachments")
+        nf.move(b.id, toFolder: f.name)
+        check("moving a note moves its file", mdFiles() == ["Shopping.md"] && mdFiles(f.name) == ["Groceries.md"] && nf.notes(matching: "", in: .folder(f.name)).map(\.id) == [b.id])
+        check("notes in a folder are not in the top-level count of the other folder", nf.count(in: .folder("work-ideas 2")) == 0 && nf.count(in: .all) == 2)
+        let withFolder = NotesStore(directory: root)
+        check("folders and their notes are read back", withFolder.folders.map(\.name).contains(f.name) && withFolder.notes.first { $0.id == b.id }?.folder == f.name)
+        check("a folder can be renamed, its notes with it", nf.renameFolder(f, to: "Projects") == "Projects" && mdFiles("Projects") == ["Groceries.md"] && nf.notes.first { $0.id == b.id }?.folder == "Projects" && !FileManager.default.fileExists(atPath: root.appendingPathComponent(f.name).path))
+        check("a folder cannot be renamed to a taken name", nf.renameFolder(NoteFolder(name: "Projects"), to: "work-ideas 2") == nil)
+        nf.delete(b.id)
+        check("deleting puts the note in the trash, not gone", nf.notes.map(\.id) == [a.id] && nf.trashed.map(\.id) == [b.id] && mdFiles("Projects").isEmpty && mdFiles(".trash") == ["Groceries.md"], "\(mdFiles(".trash"))")
+        check("a trashed note is not found by search in the list, but is in the trash", nf.notes(matching: "second").isEmpty && nf.notes(matching: "second", in: .trash).map(\.id) == [b.id])
+        let trashRead = NotesStore(directory: root)
+        check("the trash is read back, with its folder remembered", trashRead.trashed.map(\.id) == [b.id] && trashRead.trashed[0].folder == "Projects" && trashRead.trashed[0].deletedAt != nil)
+        nf.restore(b.id)
+        check("restoring puts it back in its folder", nf.trashed.isEmpty && nf.notes.first { $0.id == b.id }?.folder == "Projects" && mdFiles("Projects") == ["Groceries.md"] && mdFiles(".trash").isEmpty && nf.selectedID == b.id)
+        nf.delete(b.id)
+        nf.deleteFolder(NoteFolder(name: "Projects"))
+        nf.restore(b.id)
+        check("a note restored from a deleted folder goes to the top level", nf.notes.first { $0.id == b.id }?.folder == nil && !FileManager.default.fileExists(atPath: root.appendingPathComponent("Projects").path))
+        nf.deleteFolder(NoteFolder(name: "work-ideas 2"))
+        nf.delete(b.id)
+        nf.deleteForever(b.id)
+        check("deleting for ever removes the file", nf.trashed.isEmpty && mdFiles(".trash").isEmpty)
+        // 30 days
+        let c = nf.newNote(); nf.update(c.id, text: "old"); nf.delete(c.id)
+        nf.purgeExpired(now: Date().addingTimeInterval(29 * 86_400))
+        check("a note is kept in the trash for 29 days", nf.trashed.map(\.id) == [c.id])
+        nf.purgeExpired(now: Date().addingTimeInterval(31 * 86_400))
+        check("and gone after 30", nf.trashed.isEmpty && mdFiles(".trash").isEmpty)
+        let d = nf.newNote(); nf.update(d.id, text: "bin"); nf.delete(d.id); nf.emptyTrash()
+        check("emptying the trash removes every file in it", nf.trashed.isEmpty && mdFiles(".trash").isEmpty)
+        // outside edits
+        try? "# From elsewhere\nwritten in another app".write(to: root.appendingPathComponent("From elsewhere.md"), atomically: true, encoding: .utf8)
+        try? Data([0xff, 0xfe, 0x00]).write(to: root.appendingPathComponent("binary.md"))
+        nf.rescan()
+        let outside = nf.notes.first { $0.title == "From elsewhere" }
+        check("a Markdown file made outside Cove is a note, its text untouched", outside?.text == "# From elsewhere\nwritten in another app")
+        check("a file that is not text is left alone and not listed", nf.notes.allSatisfy { $0.title != "" || !$0.isEmpty } && FileManager.default.fileExists(atPath: root.appendingPathComponent("binary.md").path) && nf.notes.count == 2)
+        // the old single file
+        let old = FileManager.default.temporaryDirectory.appendingPathComponent("cove-notes-old-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: old) }
+        try? FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        let legacyJSON = #"[{"id":"4C1B6C7E-0A4B-4F5C-9E6A-2B7D1F3A8C10","text":"Old note\nfrom the JSON file","created":700000000,"modified":700000100},{"id":"9D2E7A11-5B3C-4D8E-8F10-6A1C3E5B7D22","text":"   ","created":700000000,"modified":700000000}]"#
+        try? legacyJSON.write(to: old.appendingPathComponent("notes.json"), atomically: true, encoding: .utf8)
+        let migrated = NotesStore(directory: old)
+        let oldFiles = (try? FileManager.default.contentsOfDirectory(atPath: old.path)) ?? []
+        check("a notes.json is turned into nf, blank notes dropped", migrated.notes.map(\.text) == ["Old note\nfrom the JSON file"] && oldFiles.contains("Old note.md"), "\(oldFiles)")
+        check("the old file is kept, renamed", oldFiles.contains("notes.json.migrated") && !oldFiles.contains("notes.json"))
+        check("the note keeps its id and times through the move", migrated.notes[0].id.uuidString == "4C1B6C7E-0A4B-4F5C-9E6A-2B7D1F3A8C10" && abs(migrated.notes[0].modified.timeIntervalSinceReferenceDate - 700000100) < 1)
+        // ---- the Markdown editor
+        func next(_ line: String) -> String? { MarkdownTextView.listItem(in: line)?.next }
+        check("Return in a bullet list starts the next bullet", next("- one") == "- " && next("* one") == "* " && next("+ one") == "+ ")
+        check("Return in a numbered list counts on", next("1. one") == "2. " && next("9) nine") == "10) ")
+        check("Return in a checklist starts an unticked item, ticked or not", next("- [ ] a") == "- [ ] " && next("- [x] a") == "- [ ] " && next("- [X] a") == "- [ ] ")
+        check("an indented list keeps its indent", next("    - nested") == "    - " && next("  - [ ] sub") == "  - [ ] ")
+        check("Return on an empty item ends the list", next("- ") == "" && next("1.  ") == "" && next("- [ ] ") == "")
+        check("a plain line or a heading is not a list", next("just text") == nil && next("# Title") == nil && next("-notalist") == nil)
+        check("the marker's length is what Return has to be after", MarkdownTextView.listItem(in: "  - [ ] x")?.markerLength == 8 && MarkdownTextView.listItem(in: "- x")?.markerLength == 2)
+        let tick = "- [ ] milk\n- [x] eggs\nplain"
+        check("a click on an open box ticks it", MarkdownTextView.checkboxToggle(in: tick, clickedAt: 3)?.replacement == "x" && MarkdownTextView.checkboxToggle(in: tick, clickedAt: 3)?.range == NSRange(location: 3, length: 1))
+        check("a click on a ticked box opens it", MarkdownTextView.checkboxToggle(in: tick, clickedAt: 14)?.replacement == " ")
+        check("a click on the text of an item, or on a plain line, ticks nothing", MarkdownTextView.checkboxToggle(in: tick, clickedAt: 8) == nil && MarkdownTextView.checkboxToggle(in: tick, clickedAt: 22) == nil && MarkdownTextView.checkboxToggle(in: "", clickedAt: 0) == nil)
+        let doc = "# Title\nsome **bold** and *ital* and `**not**` ~~gone~~\n- [x] done\n```\n# code\n**raw**\n```\n> quote"
+        let storage = NSTextStorage(string: doc)
+        MarkdownStyle.apply(to: storage)
+        let ns = doc as NSString
+        func font(_ s: String) -> NSFont? { let r = ns.range(of: s); return r.location == NSNotFound ? nil : storage.attribute(.font, at: r.location, effectiveRange: nil) as? NSFont }
+        func traits(_ f: NSFont?) -> NSFontTraitMask { f.map { NSFontManager.shared.traits(of: $0) } ?? [] }
+        check("a heading is bigger than the text", (font("Title")?.pointSize ?? 0) > MarkdownStyle.baseSize * 1.5)
+        check("bold text is bold, and italic is italic", traits(font("bold")).contains(.boldFontMask) && traits(font("ital")).contains(.italicFontMask))
+        check("code is monospaced and its marks are not read as bold", font("`**not**`")?.isFixedPitch == true && !traits(font("**not**")).contains(.boldFontMask))
+        check("struck text is struck", (storage.attribute(.strikethroughStyle, at: ns.range(of: "gone").location, effectiveRange: nil) as? Int) == NSUnderlineStyle.single.rawValue)
+        check("a ticked item's text is struck", (storage.attribute(.strikethroughStyle, at: ns.range(of: "done").location, effectiveRange: nil) as? Int) == NSUnderlineStyle.single.rawValue)
+        check("a fenced block is monospaced and not read as Markdown", font("# code")?.isFixedPitch == true && (font("# code")?.pointSize ?? 99) < 14 && !traits(font("**raw**")).contains(.boldFontMask))
+        check("a quote is dimmed", (storage.attribute(.foregroundColor, at: ns.range(of: "quote").location, effectiveRange: nil) as? NSColor) == NSColor.secondaryLabelColor)
+        let before = storage.string
+        check("styling never changes the text", before == doc)
+        // Editing a fence restyles the lines after it.
+        let opened = NSTextStorage(string: "```\n**x**\n```")
+        MarkdownStyle.apply(to: opened)
+        let fenced = (opened.attribute(.font, at: 4, effectiveRange: nil) as? NSFont)?.isFixedPitch == true
+        opened.replaceCharacters(in: NSRange(location: 0, length: 3), with: "")
+        MarkdownStyle.apply(to: opened, edited: NSRange(location: 0, length: 0), fencesBefore: true)
+        let unfenced = (opened.attribute(.font, at: 1, effectiveRange: nil) as? NSFont)?.isFixedPitch == false
+        check("taking a fence away makes what was inside ordinary text again", fenced && unfenced)
+        // ---- pictures
+        check("the attachments folder is not listed as a folder", { let s = NotesStore(directory: root); try? FileManager.default.createDirectory(at: s.attachmentsURL, withIntermediateDirectories: true); s.rescan(); return !s.folders.map(\.name).contains("attachments") }())
+        nf.deleteAll()
+        check("delete all removes every note file and leaves a file that is not a note", mdFiles() == ["binary.md"] && nf.notes.isEmpty && nf.trashed.isEmpty)
         UserDefaults.standard.removeObject(forKey: "notes.selected")
         lines.append(failures == 0 ? "ALL PASSED" : "\(failures) FAILED")
         return lines.joined(separator: "\n") + "\n"

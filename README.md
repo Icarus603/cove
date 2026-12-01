@@ -121,13 +121,17 @@ Keys are left alone while you are typing in a note or a search field.
 
 ### Jot things down (Notes)
 
-1. Open the **Notes** tab and press **New**. Click the page on the right and write; the first line is the title. Press **Esc** or
-   click anywhere else when you are done. It is saved as you type.
-2. Notes are listed on the left, the newest edit first. Search by any word.
-3. The arrow on a note exports it as a **Markdown** file (the text exactly as written, named after its first line); the bin deletes it
-   after asking. **Settings → Notes** exports all of them into a folder, one file each.
+1. In the notch, open the **Notes** tab and press **New** to jot something down: click the page and write; the first line is the title.
+   Press **Esc** or click anywhere else when you are done. It is saved as you type.
+2. For anything longer, press the window icon (**Open in Window**). The window is an editor and nothing else: the note in a column of
+   text, a few faint icons above it. **Show Notes** (the icon at the left, or **⌘L**) brings the list over the left edge, with search,
+   your folders and the Trash in one menu; choosing a note puts it away again. **⌘N** starts a new note.
+3. The editor shows **Markdown** as you type (headings, **bold**, *italic*, ~~strike~~, `code`, quotes, lists, links). The text itself is
+   never changed. A `- [ ]` line is a checklist item: click its box to tick it. Return in a list carries the list on. **⌘F** finds in the note.
+4. The **⋯** menu pins a note (pinned notes are listed first), moves it to a folder, exports it, or sends it to the **Trash**, where it
+   stays for 30 days and can be restored.
 
-> Notes are plain text kept on this Mac in `~/Library/Application Support/Cove/Notes/notes.json`. Nothing is sent anywhere.
+> Notes are Markdown files, one per note, kept on this Mac in `~/Library/Application Support/Cove/Notes/` (a folder there is a folder of notes; deleted notes wait in `.trash`). You can open them in any editor, and notes you add to that folder from outside show up in Cove. Nothing is sent anywhere.
 
 ### Watch the markets (Markets)
 
@@ -171,7 +175,7 @@ items), then drag any selected item and the whole group comes out together.
 | **Shelf** | A drag-and-drop shelf for files, with AirDrop. |
 | **Player** | An audio and video library with playlists, a queue, a pop-out window and a mini player. |
 | **Photos** | A reference-based photo library with your own albums, a large window and a quick-look strip. |
-| **Notes** | Plain-text notes with search and Markdown export, kept on this Mac. |
+| **Notes** | Markdown notes as plain files: a minimal editor window, folders, pinning, a Trash, checklists and search, kept on this Mac. |
 | **Markets** | Live Binance prices and candlestick charts. |
 | **Network** | Checks whether this connection suits Claude: region, API access, speed, address type, leaks and reputation, with the evidence. |
 | **Agents** | Live status of Claude Code, Codex, Gemini CLI, Cursor and 30+ other coding agents. |
