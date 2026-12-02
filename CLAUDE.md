@@ -1,0 +1,30 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Cove is a macOS 14+ (Apple Silicon) menu-bar app that turns the notch into a tabbed dashboard (Home, Shelf, Player, Photos, Notes, Markets, Agents, Network). It is a heavily modified fork of Boring Notch; the Xcode project, scheme and source folder are still named `boringNotch`.
+
+## Commands
+
+- Build Debug: `./scripts/build-debug.sh` → `.build/xcode/Build/Products/Debug/Cove.app`. It signs with the local "Cove Local Signing" certificate so macOS keeps Accessibility and similar grants across rebuilds. Never pass `CODE_SIGNING_ALLOWED=NO` when building `Cove.app` for debugging or live testing.
+- Before launching the Debug `Cove.app`, terminate any running `/Applications/Cove.app` or stale Debug instance.
+- Package SPM tests: `swift test --package-path Packages/NotchKit` (same for `Packages/AgentHub`). One test: add `--filter <TestName>`.
+- Logic tests that compile a single source file with its checks, no Xcode: `scripts/test-player.sh` (`PlayQueue.swift`), `scripts/test-indicators.sh` (Markets `Indicators.swift`). The test sources live in `scripts/tests/` and are copied to `main.swift` for compilation.
+- `scripts/check-accent.sh` fails on any use of the system accent colour (`controlAccentColor`, `Color.accentColor`, …) and on window roots without `.coveAccent()`. Use `Color.effectiveAccent` / `NSColor.effectiveAccent`, and put `.coveAccent()` on the root of every new window or panel.
+- `scripts/shots.sh [Tab,Tab]` runs a Debug build and writes real screen captures to `build/shots` (needs Screen Recording; `COVE_SHOT_*` env vars select scenarios). Prefer headless tests first and avoid looping on-screen runs.
+- Release only through `scripts/release.sh <version> "<summary>" [notes file]`: it must run on `main` with a clean tree, runs the accent check and NotchKit tests, then builds, signs, tags, pushes and publishes. Never force-push a tag.
+
+## Architecture
+
+- `boringNotch/` is the app target. Entry points: `boringNotchApp.swift`, `ContentView.swift` (the notch UI) and `BoringViewCoordinator.swift` (shared view state). `boringNotch/modules/` holds per-feature code (Player, Photos, Notes, Markets, Network, SettingsPages) plus `modules/App` for `AppDelegate` extensions (window, keyboard, drag detection). Put new files in `modules/`, not in the legacy top-level folders.
+- `managers/` wraps system services (media, calendar, battery, volume, brightness, webcam); `MediaControllers/` abstracts the music backends.
+- `Packages/` are local SPM packages: `NotchKit` (shared UI/logic), `AgentHub` (the Agents tab, derived from CodeIsland; see `LICENSE-CodeIsland`).- Library data (Player, Photos) stores file paths and security-scoped bookmarks, never copies of files; removing an item from a library must not delete the file.
+- Debug/test hooks: `UISnapshot.runIfRequested()` in the app launch path renders off-screen snapshots when `COVE_SHOT_*` env vars are set; `COVE_PLAYER_SANDBOX` redirects Player storage.
+- UI must be consistent across modules: copy the Player window's skeleton for new windows, and take the accent from a single source.
+- Localization is in `Localizable.xcstrings` (and `InfoPlist.xcstrings`); do not edit translations in code PRs.
+
+## Workflow
+
+- Base code contributions on the `dev` branch; documentation changes go on `main`.
+- Do not change translations in a PR; submit translations through Crowdin instead.
+- Releases are cut from `main` (version bump in `.github/build-number` is handled by the release script).
