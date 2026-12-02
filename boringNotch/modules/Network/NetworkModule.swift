@@ -16,9 +16,10 @@ final class NetworkModule: NotchModule {
 
     let id = NetworkModule.moduleID
     var title: String { String(localized: "Network") }
-    let systemImage = "network.badge.shield.half.filled"
-    /// Last, and as a button right of the notch: the tab bar on the left is already full, and the right side has room.
-    let tabOrder = 30
+    let systemImage = "wifi"
+    /// First of the buttons right of the notch (then Bluetooth and System): the tab bar on the left is already full, and the right
+    /// side has room.
+    let tabOrder = 24
     let placement = ModulePlacement.trailing
 
     var preferredContentSize: CGSize? { CGSize(width: 640, height: NetworkStore.shared.contentHeight) }

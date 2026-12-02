@@ -1697,7 +1697,7 @@ enum UISnapshot {
 
         // 1. Onboarding (first launch, permissions not yet granted)
         let steps: [(String, OnboardingStep)] = [
-            ("onb-1-welcome", .welcome), ("onb-2-camera", .cameraPermission), ("onb-3-calendar", .calendarPermission),
+            ("onb-1-welcome", .welcome), ("onb-2-bluetooth", .bluetoothPermission), ("onb-3-calendar", .calendarPermission),
             ("onb-4-reminders", .remindersPermission), ("onb-5-accessibility", .accessibilityPermission), ("onb-5b-agents", .agents),
             ("onb-6-music", .musicPermission), ("onb-7-finished", .finished),
         ]

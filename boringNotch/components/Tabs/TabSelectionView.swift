@@ -8,6 +8,12 @@
 import NotchKit
 import SwiftUI
 
+/// The space on each side of an icon that the tab bar settled on, so the buttons right of the notch can sit just as far apart.
+struct TabPaddingKey: PreferenceKey {
+    static var defaultValue: CGFloat?
+    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) { value = nextValue() ?? value }
+}
+
 struct TabSelectionView: View {
     @ObservedObject var coordinator = BoringViewCoordinator.shared
     @ObservedObject var registry = AppModules.registry
@@ -47,6 +53,7 @@ struct TabSelectionView: View {
             }
             .clipShape(Capsule())
             .frame(maxHeight: .infinity, alignment: .center)
+            .preference(key: TabPaddingKey.self, value: padding)
         }
         .frame(height: 26)
     }

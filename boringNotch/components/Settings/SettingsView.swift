@@ -40,7 +40,7 @@ struct SettingsView: View {
             ("Photos", "Photos", "photo.on.rectangle"),
             ("Notes", "Notes", "note.text"),
             ("Markets", "Markets", "chart.line.uptrend.xyaxis"),
-            ("Network", "Network", "network.badge.shield.half.filled"),
+            ("Network", "Network", "wifi"),
         ]),
         ("Agents", [
             ("Agents", "Connections", "sparkles"),

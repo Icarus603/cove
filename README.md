@@ -49,11 +49,11 @@ Requires **macOS 14 or later**. Built for Apple Silicon.
 
 ### The first minute
 
-1. **Launch Cove.** A short welcome asks for the permissions the optional features need (camera for the mirror, calendar and
+1. **Launch Cove.** A short welcome asks for the permissions the optional features need (calendar and
    reminders, accessibility, music). Grant only what you will use; everything else works without them.
 2. **Open the notch.** Point at the notch and hold for a moment; it opens. Move away and it closes. (You can change this to
    a click in **Settings → General**.)
-3. **Switch tabs** with the icons along the top: Home, Shelf, Player, Photos, Notes, Markets, Agents. **Network** is the button to the right of the notch, next to the gear.
+3. **Switch tabs** with the icons along the top: Home, Shelf, Player, Photos, Notes, Markets, Agents. **Bluetooth**, **System** and **Network** are the buttons to the right of the notch, next to the gear.
 4. **Open Settings** with the gear in the open notch, or the Cove icon in the menu bar. **Settings → Modules** chooses which
    tabs you see, and the pages under **Features** set up each one.
 5. **Make it yours.** **Settings → Advanced** has a custom accent colour; every sidebar, button and focus ring follows it.
@@ -171,12 +171,14 @@ items), then drag any selected item and the whole group comes out together.
 
 | Tab | What it is |
 | --- | --- |
-| **Home** | Now-playing controls, calendar, mirror and system HUDs. |
+| **Home** | Now-playing controls (the system's, or the Player's when it has a track loaded), calendar and system HUDs. |
 | **Shelf** | A drag-and-drop shelf for files, with AirDrop. |
 | **Player** | An audio and video library with playlists, a queue, a pop-out window and a mini player. |
 | **Photos** | A reference-based photo library with your own albums, a large window and a quick-look strip. |
 | **Notes** | Markdown notes as plain files: a minimal editor window, folders, pinning, a Trash, checklists and search, kept on this Mac. |
-| **Markets** | Live Binance prices and candlestick charts. |
+| **Markets** | Live Binance prices and candlestick charts, from 5 minutes to a month. |
+| **Bluetooth** | Your paired Bluetooth devices, the connected ones first with their battery (each earbud and the case separately). |
+| **System** | CPU, memory and cache, GPU, power draw and battery, free disk space and its traffic, and network speed, with the last minute charted. |
 | **Network** | Checks whether this connection suits Claude: region, API access, speed, address type, leaks and reputation, with the evidence. |
 | **Agents** | Live status of Claude Code, Codex, Gemini CLI, Cursor and 30+ other coding agents. |
 
@@ -224,7 +226,7 @@ from it lands on this tab.
 
 ### Home and Shelf
 
-Media controls, calendar, mirror, HUDs and the drag-and-drop shelf come from
+Media controls, calendar, HUDs and the drag-and-drop shelf come from
 [Boring.Notch](https://github.com/TheBoredTeam/boring.notch).
 
 ### Everywhere

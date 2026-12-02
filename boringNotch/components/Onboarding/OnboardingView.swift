@@ -5,12 +5,12 @@
 //  Created by Alexander on 2025-06-23.
 //
 
+import CoreBluetooth
 import SwiftUI
-import AVFoundation
 
 enum OnboardingStep {
     case welcome
-    case cameraPermission
+    case bluetoothPermission
     case calendarPermission
     case remindersPermission
     case accessibilityPermission
@@ -33,20 +33,20 @@ struct OnboardingView: View {
             case .welcome:
                 WelcomeView {
                     withAnimation(.easeInOut(duration: 0.6)) {
-                        step = .cameraPermission
+                        step = .bluetoothPermission
                     }
                 }
                 .transition(.opacity)
 
-            case .cameraPermission:
+            case .bluetoothPermission:
                 PermissionRequestView(
-                    icon: Image(systemName: "camera.fill"),
-                    title: "Enable Camera Access",
-                    description: "Cove includes a mirror feature that lets you quickly check your appearance using your camera, right from the notch. Camera access is required only to show this live preview. You can turn the mirror feature on or off at any time in the app.",
-                    privacyNote: "Your camera is never used without your consent, and nothing is recorded or stored.",
+                    icon: Image(systemName: "dot.radiowaves.left.and.right"),
+                    title: "Enable Bluetooth Access",
+                    description: "Cove can show your Bluetooth devices with their battery, and connect or disconnect them right from the notch. Access to Bluetooth is needed for this.",
+                    privacyNote: "Cove only works with devices you have already paired. Nothing is sent anywhere.",
                     onAllow: {
                         Task {
-                            await requestCameraPermission()
+                            await requestBluetoothPermission()
                             withAnimation(.easeInOut(duration: 0.6)) {
                                 step = .calendarPermission
                             }
@@ -176,8 +176,15 @@ struct OnboardingView: View {
 
     // MARK: - Permission Request Logic
 
-    func requestCameraPermission() async {
-        await AVCaptureDevice.requestAccess(for: .video)
+    /// Asks for Bluetooth access, which shows the system's one-time prompt, and waits for the answer so the next page does not open
+    /// behind the prompt. Gives up after two minutes; the Bluetooth tab asks again, and says so, if access is still missing.
+    func requestBluetoothPermission() async {
+        guard CBManager.authorization == .notDetermined else { return }
+        let manager = CBCentralManager(delegate: nil, queue: nil, options: [CBCentralManagerOptionShowPowerAlertKey: false])
+        for _ in 0..<600 where CBManager.authorization == .notDetermined {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        withExtendedLifetime(manager) {}
     }
 
     func requestCalendarPermission() async {

@@ -21,7 +21,7 @@ struct ModulesSettings: View {
                         get: { !registry.disabledIDs.contains(module.id) },
                         set: { AppModules.setEnabled($0, id: module.id) }
                     )) {
-                        Label(module.title, systemImage: module.systemImage)
+                        Label { Text(module.title) } icon: { ModuleIcon(name: module.systemImage) }
                     }
                     .disabled(module.id == NotchViews.home.id)
                 }

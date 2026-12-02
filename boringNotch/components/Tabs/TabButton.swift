@@ -22,7 +22,7 @@ struct TabButton: View {
 
     var body: some View {
         Button(action: onClick) {
-            Image(systemName: icon)
+            ModuleIcon(name: icon)
                 .frame(width: TabButton.iconWidth)
                 .padding(.horizontal, horizontalPadding)
                 .contentShape(Capsule())

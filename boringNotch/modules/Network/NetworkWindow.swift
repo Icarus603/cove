@@ -190,7 +190,7 @@ struct NetworkDetailView: View {
                 ProgressView().controlSize(.regular)
                 Text("Checking your connection for Claude…").font(.callout).foregroundStyle(.secondary)
             } else {
-                Image(systemName: "network.badge.shield.half.filled").font(.system(size: 34)).foregroundStyle(.secondary)
+                Image(systemName: "wifi").font(.system(size: 34)).foregroundStyle(.secondary)
                 Text("Check whether this connection suits Claude.").font(.callout).foregroundStyle(.secondary)
                 ToolbarPillButton(title: "Check Now", symbol: "play.fill", prominent: true) { store.refresh() }
             }
