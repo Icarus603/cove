@@ -18,7 +18,7 @@ Cove is a macOS 14+ (Apple Silicon) menu-bar app that turns the notch into a tab
 
 - `boringNotch/` is the app target. Entry points: `boringNotchApp.swift`, `ContentView.swift` (the notch UI) and `BoringViewCoordinator.swift` (shared view state). `boringNotch/modules/` holds per-feature code (Player, Photos, Notes, Markets, Network, SettingsPages) plus `modules/App` for `AppDelegate` extensions (window, keyboard, drag detection). Put new files in `modules/`, not in the legacy top-level folders.
 - `managers/` wraps system services (media, calendar, battery, volume, brightness, webcam); `MediaControllers/` abstracts the music backends.
-- `Packages/` are local SPM packages: `NotchKit` (shared UI/logic), `AgentHub` (the Agents tab, derived from CodeIsland; see `LICENSE-CodeIsland`).- Library data (Player, Photos) stores file paths and security-scoped bookmarks, never copies of files; removing an item from a library must not delete the file.
+- `Packages/` are local SPM packages: `NotchKit` (the `NotchModule` protocol, `ModuleRegistry` and keyboard handling that features plug into), `AgentHub` (the Agents tab, derived from CodeIsland; see `LICENSE-CodeIsland`).- Library data (Player, Photos) stores file paths and security-scoped bookmarks, never copies of files; removing an item from a library must not delete the file.
 - Debug/test hooks: `UISnapshot.runIfRequested()` in the app launch path renders off-screen snapshots when `COVE_SHOT_*` env vars are set; `COVE_PLAYER_SANDBOX` redirects Player storage.
 - UI must be consistent across modules: copy the Player window's skeleton for new windows, and take the accent from a single source.
 - Localization is in `Localizable.xcstrings` (and `InfoPlist.xcstrings`); do not edit translations in code PRs.
@@ -31,6 +31,5 @@ Cove is a macOS 14+ (Apple Silicon) menu-bar app that turns the notch into a tab
 
 ## Workflow
 
-- Base code contributions on the `dev` branch; documentation changes go on `main`.
+- Cove itself is developed directly on `main` (there is no local `dev` branch, and `release.sh` requires `main`). The upstream Boring Notch contribution rules, base code PRs on `dev` and documentation on `main`, apply only to PRs sent upstream.
 - Do not change translations in a PR; submit translations through Crowdin instead.
-- Releases are cut from `main` (version bump in `.github/build-number` is handled by the release script).
