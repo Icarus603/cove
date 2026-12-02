@@ -23,6 +23,12 @@ Cove is a macOS 14+ (Apple Silicon) menu-bar app that turns the notch into a tab
 - UI must be consistent across modules: copy the Player window's skeleton for new windows, and take the accent from a single source.
 - Localization is in `Localizable.xcstrings` (and `InfoPlist.xcstrings`); do not edit translations in code PRs.
 
+## Guardrails
+
+- Ghostty integration (`TerminalVisibilityDetector` / `TerminalActivator`): sessions in `~/.codeisland/sessions.json` often record `ttyPath = "/dev/tty"` and Ghostty's working directory may stay at `$HOME`. Ignore `"/dev/tty"` and resolve the real TTY/shell ancestor via `cliPid` (`ProcessRunner.ttyForPid`, ignoring `"??"`).
+- Keep the 9-step `OnboardingView` flow intact unless explicitly asked to change it.
+- Debug builds must use the shared "Cove Local Signing" certificate (`Identifier=app.cove.notch`) so macOS keeps Accessibility ("Replace system HUD") and Automation (Ghostty) grants across rebuilds.
+
 ## Workflow
 
 - Base code contributions on the `dev` branch; documentation changes go on `main`.
