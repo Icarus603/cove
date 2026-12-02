@@ -126,6 +126,17 @@ enum UISnapshot {
             }
             // COVE_SHOT_NOTCH_TAB=<module id>: open the notch on that tab and capture it too.
             if let tab = env["COVE_SHOT_NOTCH_TAB"], let screen = NSScreen.main {
+                // COVE_SHOT_HOME_PLAYING=<dir with a track titled "Alpha">: play it silently, two minutes in, so the Home card shows the Player.
+                if let fixtures = env["COVE_SHOT_HOME_PLAYING"] {
+                    let engine = PlayerEngine.shared, library = PlayerLibrary.shared
+                    engine.volume = 0
+                    await library.importURLs([URL(fileURLWithPath: fixtures)])
+                    if let song = library.items.first(where: { $0.title == "Alpha" }) {
+                        engine.play(ids: [song.id], start: song.id, resume: false)
+                        for _ in 0..<40 where engine.state != .playing { await sleep(0.1) }
+                        engine.seek(to: 120)
+                    }
+                }
                 AppModules.present(moduleID: tab)
                 // COVE_SHOT_MARKET_DETAIL=<symbol>: open that pair's detail view on the Markets tab.
                 if let symbol = env["COVE_SHOT_MARKET_DETAIL"] {

@@ -52,8 +52,13 @@ struct SquareArtwork: View {
 
 struct AlbumArtView: View {
     @ObservedObject var musicManager = MusicManager.shared
+    @ObservedObject private var own = HomeNowPlaying.shared
     @ObservedObject var vm: BoringViewModel
     let albumArtNamespace: Namespace.ID
+
+    /// Cove's own Player when it has a track loaded, otherwise whatever the system reports.
+    private var art: NSImage { own.isActive ? own.artwork : musicManager.albumArt }
+    private var isPlaying: Bool { own.isActive ? own.isPlaying : musicManager.isPlaying }
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -65,7 +70,7 @@ struct AlbumArtView: View {
     }
 
     private var albumArtBackground: some View {
-        Image(nsImage: musicManager.albumArt)
+        Image(nsImage: art)
             .resizable()
             .clipped()
             .clipShape(
@@ -78,14 +83,18 @@ struct AlbumArtView: View {
             .scaleEffect(x: 1.3, y: 1.4)
             .rotationEffect(.degrees(92))
             .blur(radius: 40)
-            .opacity(musicManager.isPlaying ? 0.5 : 0)
+            .opacity(isPlaying ? 0.5 : 0)
     }
 
     private var albumArtButton: some View {
         ZStack {
             Button {
-                AppDelegate.current?.closeNotchEverywhere()
-                musicManager.openMusicApp()
+                if own.isActive {
+                    AppModules.present(moduleID: PlayerModule.moduleID)   // the Player is in this notch: go to its tab
+                } else {
+                    AppDelegate.current?.closeNotchEverywhere()
+                    musicManager.openMusicApp()
+                }
             } label: {
                 ZStack(alignment:.bottomTrailing) {
                     albumArtImage
@@ -93,7 +102,7 @@ struct AlbumArtView: View {
                 }
             }
             .buttonStyle(PlainButtonStyle())
-            .scaleEffect(musicManager.isPlaying ? 1 : 0.85)
+            .scaleEffect(isPlaying ? 1 : 0.85)
             
             albumArtDarkOverlay
         }
@@ -103,13 +112,13 @@ struct AlbumArtView: View {
         Rectangle()
             .aspectRatio(1, contentMode: .fit)
             .foregroundColor(Color.black)
-            .opacity(musicManager.isPlaying ? 0 : 0.8)
+            .opacity(isPlaying ? 0 : 0.8)
             .blur(radius: 50)
     }
                 
 
     private var albumArtImage: some View {
-        SquareArtwork(image: musicManager.albumArt)
+        SquareArtwork(image: art)
             .matchedGeometryEffect(id: "albumArt", in: albumArtNamespace)
             .clipped()
             .clipShape(
@@ -122,8 +131,11 @@ struct AlbumArtView: View {
 
     @ViewBuilder
     private var appIconOverlay: some View {
-        if vm.notchState == .open && !musicManager.usingAppIconForArtwork {
-            AppIcon(for: musicManager.bundleIdentifier ?? "com.apple.Music")
+        // The app the music comes from. Nothing is drawn when that app is unknown: the system's blank application icon is not it.
+        if vm.notchState == .open, own.isActive || !musicManager.usingAppIconForArtwork,
+           let source = own.isActive ? Bundle.main.bundleIdentifier : (musicManager.bundleIdentifier ?? "com.apple.Music"),
+           !source.isEmpty, NSWorkspace.shared.urlForApplication(withBundleIdentifier: source) != nil {
+            AppIcon(for: source)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
                 .frame(width: 30, height: 30)
@@ -136,6 +148,7 @@ struct AlbumArtView: View {
 
 struct MusicControlsView: View {
     @ObservedObject var musicManager = MusicManager.shared
+    @ObservedObject private var own = HomeNowPlaying.shared
         @EnvironmentObject var vm: BoringViewModel
         @ObservedObject var webcamManager = WebcamManager.shared
     @State private var sliderValue: Double = 0
@@ -166,19 +179,19 @@ struct MusicControlsView: View {
     private func songInfo(width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             MarqueeText(
-                $musicManager.songTitle, font: .headline, nsFont: .headline, textColor: .white,
+                own.isActive ? .constant(own.title) : $musicManager.songTitle, font: .headline, nsFont: .headline, textColor: .white,
                 frameWidth: width)
             MarqueeText(
-                $musicManager.artistName,
+                own.isActive ? .constant(own.artist) : $musicManager.artistName,
                 font: .headline,
                 nsFont: .headline,
-                textColor: Defaults[.playerColorTinting]
+                textColor: Defaults[.playerColorTinting] && !own.isActive
                     ? Color(nsColor: musicManager.avgColor)
                         .ensureMinimumBrightness(factor: 0.6) : .gray,
                 frameWidth: width
             )
             .fontWeight(.medium)
-            if Defaults[.enableLyrics] {
+            if Defaults[.enableLyrics] && !own.isActive {
                 TimelineView(.animation(minimumInterval: 0.25)) { timeline in
                     let currentElapsed: Double = {
                         guard musicManager.isPlaying else { return musicManager.elapsedTime }
@@ -215,21 +228,23 @@ struct MusicControlsView: View {
     }
 
     private var musicSlider: some View {
-        TimelineView(.animation(minimumInterval: musicManager.playbackRate > 0 ? 0.1 : nil)) { timeline in
+        TimelineView(.animation(minimumInterval: own.isActive ? (own.isPlaying ? 0.1 : 0.5) : (musicManager.playbackRate > 0 ? 0.1 : nil))) { timeline in
             MusicSliderView(
                 sliderValue: $sliderValue,
-                duration: $musicManager.songDuration,
+                duration: own.isActive ? .constant(own.duration) : $musicManager.songDuration,
                 lastDragged: $lastDragged,
-                color: musicManager.avgColor,
+                color: own.isActive ? .effectiveAccent : musicManager.avgColor,
                 dragging: $dragging,
                 currentDate: timeline.date,
-                timestampDate: musicManager.timestampDate,
-                elapsedTime: musicManager.elapsedTime,
-                playbackRate: musicManager.playbackRate,
-                isPlaying: musicManager.isPlaying
-            ) { newValue in
-                MusicManager.shared.seek(to: newValue)
-            }
+                timestampDate: own.isActive ? timeline.date : musicManager.timestampDate,
+                elapsedTime: own.isActive ? own.position : musicManager.elapsedTime,
+                playbackRate: own.isActive ? 1 : musicManager.playbackRate,
+                isPlaying: own.isActive ? own.isPlaying : musicManager.isPlaying,
+                onValueChange: { newValue in
+                    if own.isActive { own.seek(to: newValue) } else { MusicManager.shared.seek(to: newValue) }
+                },
+                position: { date in own.isActive ? own.position : MusicManager.shared.estimatedPlaybackPosition(at: date) }
+            )
             .padding(.top, 5)
             .frame(height: 36)
         }
@@ -266,36 +281,40 @@ struct MusicControlsView: View {
     private func slotView(for slot: MusicControlButton) -> some View {
         switch slot {
         case .shuffle:
-            HoverButton(icon: "shuffle", iconColor: musicManager.isShuffled ? .red : .primary, scale: .medium) {
-                MusicManager.shared.toggleShuffle()
+            HoverButton(icon: "shuffle", iconColor: (own.isActive ? own.isShuffled : musicManager.isShuffled) ? .red : .primary, scale: .medium) {
+                if own.isActive { own.toggleShuffle() } else { MusicManager.shared.toggleShuffle() }
             }
         case .previous:
             HoverButton(icon: "backward.fill", scale: .medium) {
-                MusicManager.shared.previousTrack()
+                if own.isActive { own.previous() } else { MusicManager.shared.previousTrack() }
             }
         case .playPause:
-            HoverButton(icon: musicManager.isPlaying ? "pause.fill" : "play.fill", scale: .large) {
-                MusicManager.shared.togglePlay()
+            HoverButton(icon: (own.isActive ? own.isPlaying : musicManager.isPlaying) ? "pause.fill" : "play.fill", scale: .large) {
+                if own.isActive { own.togglePlay() } else { MusicManager.shared.togglePlay() }
             }
         case .next:
             HoverButton(icon: "forward.fill", scale: .medium) {
-                MusicManager.shared.nextTrack()
+                if own.isActive { own.next() } else { MusicManager.shared.nextTrack() }
             }
         case .repeatMode:
             HoverButton(icon: repeatIcon, iconColor: repeatIconColor, scale: .medium) {
-                MusicManager.shared.toggleRepeat()
+                if own.isActive { own.cycleRepeat() } else { MusicManager.shared.toggleRepeat() }
             }
         case .volume:
             VolumeControlView()
         case .favorite:
-            FavoriteControlButton()
+            if own.isActive {
+                HoverButton(icon: "heart", scale: .medium) {}.disabled(true).opacity(0.35)   // a library file has no favourite state
+            } else {
+                FavoriteControlButton()
+            }
         case .goBackward:
             HoverButton(icon: "gobackward.15", scale: .medium) {
-                MusicManager.shared.skip(seconds: -15)
+                if own.isActive { own.skip(seconds: -15) } else { MusicManager.shared.skip(seconds: -15) }
             }
         case .goForward:
             HoverButton(icon: "goforward.15", scale: .medium) {
-                MusicManager.shared.skip(seconds: 15)
+                if own.isActive { own.skip(seconds: 15) } else { MusicManager.shared.skip(seconds: 15) }
             }
         case .none:
             Color.clear.frame(height: 1)
@@ -303,6 +322,7 @@ struct MusicControlsView: View {
     }
 
     private var repeatIcon: String {
+        if own.isActive { return own.repeatMode == .one ? "repeat.1" : "repeat" }
         switch musicManager.repeatMode {
         case .off:
             return "repeat"
@@ -314,6 +334,7 @@ struct MusicControlsView: View {
     }
 
     private var repeatIconColor: Color {
+        if own.isActive { return own.repeatMode == .off ? .primary : .red }
         switch musicManager.repeatMode {
         case .off:
             return .primary
@@ -503,6 +524,8 @@ struct MusicSliderView: View {
     let playbackRate: Double
     let isPlaying: Bool
     var onValueChange: (Double) -> Void
+    /// Where the track is at `date`. The system's estimate unless the Home card is showing Cove's own Player.
+    var position: (Date) -> Double = { MusicManager.shared.estimatedPlaybackPosition(at: $0) }
 
 
     var body: some View {
@@ -533,7 +556,7 @@ struct MusicSliderView: View {
         }
         .onChange(of: currentDate) {
            guard !dragging, timestampDate.timeIntervalSince(lastDragged) > -1 else { return }
-            sliderValue = MusicManager.shared.estimatedPlaybackPosition(at: currentDate)
+            sliderValue = position(currentDate)
         }
     }
 

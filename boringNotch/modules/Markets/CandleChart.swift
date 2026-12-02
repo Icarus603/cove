@@ -151,12 +151,18 @@ private struct ChartTooltip: View {
 
 /// Date and time text for the axis and tooltip, in the user's time zone with Latin digits.
 enum ChartTime {
-    private static func formatter(_ format: String) -> DateFormatter {
+    private static func formatter(_ format: String, utc: Bool = false) -> DateFormatter {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = format
+        if utc { f.timeZone = TimeZone(secondsFromGMT: 0) }
         return f
     }
+    /// Monthly candles open at 00:00 UTC on the 1st, so their labels are written in UTC: west of Greenwich the local
+    /// date would be the last day of the month before.
+    static let yearMonthUTC = formatter("yyyy/MM", utc: true)
+    static let yearUTC = formatter("yyyy", utc: true)
+    static let fullMonthUTC = formatter("yyyy-MM", utc: true)
     static let hourMinute = formatter("HH:mm")
     static let monthDay = formatter("MM/dd")
     static let monthDayTime = formatter("MM/dd HH:mm")
@@ -317,7 +323,8 @@ struct ChartModel {
                     tag(&context, MarketsFormat.axisPrice(price), center: CGPoint(x: plotW + Self.axisWidth / 2, y: point.y), width: Self.axisWidth - 1)
                 }
             }
-            let timeText = (interval.seconds >= 86_400 ? ChartTime.yearMonthDay : ChartTime.monthDayTime).string(from: candles[hover].openTime)
+            let timeText = (interval.isCalendarMonth ? ChartTime.yearMonthUTC
+                            : interval.seconds >= 86_400 ? ChartTime.yearMonthDay : ChartTime.monthDayTime).string(from: candles[hover].openTime)
             let tagWidth = CGFloat(timeText.count) * 5.4 + 12
             tag(&context, timeText, center: CGPoint(x: min(max(cx, tagWidth / 2), plotW - tagWidth / 2), y: size.height - Self.timeAxisHeight / 2), width: tagWidth)
         }
@@ -333,6 +340,15 @@ struct ChartModel {
     /// Candles that start a new period of a round length (an hour, a day, a month…) chosen so labels are about 60 pt apart.
     private func timeTicks(step: CGFloat) -> [(index: Int, label: String)] {
         guard count > 1, step > 0 else { return [] }
+        if interval.isCalendarMonth {
+            // Months differ in length, so label by calendar month rather than by blocks of seconds.
+            let stride = MonthAxis.stride(step: Double(step))
+            return (start...endIndex).compactMap { i in
+                let open = candles[i].openTime
+                guard MonthAxis.isTick(open: open, stride: stride) else { return nil }
+                return (i, (MonthAxis.isYearLabel(open: open) ? ChartTime.yearUTC : ChartTime.yearMonthUTC).string(from: open))
+            }
+        }
         let wanted = 56 / Double(step) * interval.seconds
         let lengths: [TimeInterval] = [300, 900, 1800, 3600, 7200, 14_400, 21_600, 43_200, 86_400, 172_800, 604_800,
                                        1_209_600, 2_592_000, 7_776_000, 15_552_000, 31_536_000]
@@ -369,7 +385,8 @@ struct ChartModel {
         let change = c.open > 0 ? (c.close - c.open) / c.open * 100 : 0
         let amplitude = c.open > 0 ? (c.high - c.low) / c.open * 100 : 0
         let tint = change >= 0 ? up : down
-        let time = (interval.seconds >= 86_400 ? ChartTime.fullDay : ChartTime.full).string(from: c.openTime)
+        let time = (interval.isCalendarMonth ? ChartTime.fullMonthUTC
+                    : interval.seconds >= 86_400 ? ChartTime.fullDay : ChartTime.full).string(from: c.openTime)
         var rows: [ChartTooltipData.Row] = [
             .init(label: String(localized: "Open price"), value: MarketsFormat.price(c.open)),
             .init(label: String(localized: "High"), value: MarketsFormat.price(c.high)),

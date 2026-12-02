@@ -116,22 +116,6 @@ struct DerivativesStats: Equatable {
     }
 }
 
-enum CandleInterval: String, CaseIterable, Identifiable {
-    case m5 = "5m", m15 = "15m", h1 = "1h", h4 = "4h", d1 = "1d", w1 = "1w"
-    var id: String { rawValue }
-
-    var seconds: TimeInterval {
-        switch self {
-        case .m5: return 300
-        case .m15: return 900
-        case .h1: return 3600
-        case .h4: return 14_400
-        case .d1: return 86_400
-        case .w1: return 604_800
-        }
-    }
-}
-
 extension BinanceClient {
     static let futuresBase = "https://fapi.binance.com"
 

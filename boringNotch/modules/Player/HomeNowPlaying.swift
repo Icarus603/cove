@@ -1,0 +1,85 @@
+//
+//  HomeNowPlaying.swift
+//  boringNotch
+//
+//  What the Home card shows while Cove's own Player has a track loaded. The system's now-playing report leaves the Player out on
+//  purpose (its mini bar already stands in for the music live activity beside the closed notch), so the card reads the Player
+//  directly instead. Only what changes rarely is published here; the playing position is read straight from the engine.
+//
+
+import AppKit
+import Combine
+
+@MainActor
+final class HomeNowPlaying: ObservableObject {
+    static let shared = HomeNowPlaying()
+
+    /// The Player has a track loaded (playing, paused or still loading): the card shows it instead of the system's report.
+    @Published private(set) var isActive = false
+    @Published private(set) var isPlaying = false
+    @Published private(set) var title = ""
+    @Published private(set) var artist = ""
+    @Published private(set) var artwork = HomeNowPlaying.placeholder
+    @Published private(set) var isShuffled = false
+    @Published private(set) var repeatMode: PlayQueue<UUID>.RepeatMode = .off
+
+    private static let placeholder: NSImage = {
+        let size = NSSize(width: 256, height: 256)
+        return NSImage(size: size, flipped: false) { rect in
+            NSColor(white: 1, alpha: 0.12).setFill()
+            rect.fill()
+            if let symbol = NSImage(systemSymbolName: "waveform", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 96, weight: .regular)) {
+                let tinted = symbol.copy() as! NSImage
+                tinted.lockFocus()
+                NSColor(white: 1, alpha: 0.8).set()
+                NSRect(origin: .zero, size: tinted.size).fill(using: .sourceAtop)
+                tinted.unlockFocus()
+                tinted.draw(in: NSRect(x: (size.width - tinted.size.width) / 2, y: (size.height - tinted.size.height) / 2,
+                                       width: tinted.size.width, height: tinted.size.height))
+            }
+            return true
+        }
+    }()
+
+    private var cancellables = Set<AnyCancellable>()
+
+    private init() {
+        let engine = PlayerEngine.shared
+        Publishers.CombineLatest4(engine.$current, engine.$state, engine.$isShuffled, engine.$repeatMode)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] item, state, shuffled, repeatMode in
+                MainActor.assumeIsolated { self?.update(item: item, state: state, shuffled: shuffled, repeatMode: repeatMode) }
+            }
+            .store(in: &cancellables)
+    }
+
+    private func update(item: MediaItem?, state: PlayerState, shuffled: Bool, repeatMode: PlayQueue<UUID>.RepeatMode) {
+        let live: Bool
+        switch state {
+        case .loading, .playing, .paused: live = item != nil
+        case .stopped, .failed: live = false
+        }
+        isActive = live
+        isPlaying = state == .playing
+        isShuffled = shuffled
+        self.repeatMode = repeatMode
+        guard live, let item else { title = ""; artist = ""; return }
+        title = item.title
+        artist = item.artist
+        artwork = PlayerLibrary.shared.artwork(for: item) ?? Self.placeholder
+    }
+
+    // MARK: Position and controls (straight to the engine)
+
+    var position: TimeInterval { PlayerEngine.shared.time }
+    var duration: TimeInterval { PlayerEngine.shared.duration }
+
+    func togglePlay() { PlayerEngine.shared.togglePlayPause() }
+    func next() { PlayerEngine.shared.next() }
+    func previous() { PlayerEngine.shared.previous() }
+    func seek(to seconds: TimeInterval) { PlayerEngine.shared.seek(to: seconds) }
+    func skip(seconds: TimeInterval) { PlayerEngine.shared.skip(by: seconds) }
+    func toggleShuffle() { PlayerEngine.shared.toggleShuffle() }
+    func cycleRepeat() { PlayerEngine.shared.cycleRepeat() }
+}

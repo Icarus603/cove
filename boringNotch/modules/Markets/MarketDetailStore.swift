@@ -209,7 +209,7 @@ final class MarketDetailStore: ObservableObject {
     /// A trade moves the open candle straight away (about every 100 ms) instead of waiting for the next kline snapshot.
     /// Published at most every 100 ms.
     private func applyTrade(price: Double, quantity: Double, time: Date, interval: CandleInterval) {
-        guard var last = latestLast ?? candles.last, time >= last.openTime, time < last.openTime.addingTimeInterval(interval.seconds) else { return }
+        guard var last = latestLast ?? candles.last, time >= last.openTime, time < interval.closeTime(forOpen: last.openTime) else { return }
         last.close = price
         last.high = max(last.high, price); last.low = min(last.low, price)
         last.volume += quantity
