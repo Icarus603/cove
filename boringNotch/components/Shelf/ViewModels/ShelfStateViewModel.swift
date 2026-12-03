@@ -43,8 +43,19 @@ final class ShelfStateViewModel: ObservableObject {
         items = merged
     }
 
-    func remove(_ item: ShelfItem) {
-        item.cleanupStoredData()
+    /// - Parameter deleteFileAfter: for an item whose file was just dragged out, the delay before its temporary file is deleted.
+    ///   The receiving app may read the file well after the drop (a browser, a chat app), so deleting at once leaves it a file that
+    ///   no longer exists.
+    func remove(_ item: ShelfItem, deleteFileAfter delay: TimeInterval? = nil) {
+        if let delay {
+            let leftover = item
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(delay))
+                leftover.cleanupStoredData()
+            }
+        } else {
+            item.cleanupStoredData()
+        }
         items.removeAll { $0.id == item.id }
     }
 
