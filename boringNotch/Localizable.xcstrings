@@ -67,24 +67,24 @@
         }
       }
     },
-    "While Cove runs, screenshots skip the Desktop and the floating thumbnail. Removing one from the shelf deletes it.": {
+    "While Cove runs, screenshots and screen recordings skip the Desktop and the floating thumbnail. Removing one from the shelf deletes it.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "While Cove runs, screenshots skip the Desktop and the floating thumbnail. Removing one from the shelf deletes it."
+            "value": "While Cove runs, screenshots and screen recordings skip the Desktop and the floating thumbnail. Removing one from the shelf deletes it."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cove 运行期间，截图不会出现在桌面和浮动缩略图上。从暂存区移除截图会同时删除文件。"
+            "value": "Cove 运行期间，截图和屏幕录制不会出现在桌面和浮动缩略图上。从暂存区移除截图会同时删除文件。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cove 執行期間，截圖不會出現在桌面和浮動縮圖上。從暫存區移除截圖會同時刪除檔案。"
+            "value": "Cove 執行期間，截圖和螢幕錄影不會出現在桌面和浮動縮圖上。從暫存區移除截圖會同時刪除檔案。"
           }
         }
       }

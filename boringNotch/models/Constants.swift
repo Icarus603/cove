@@ -160,6 +160,9 @@ extension Defaults.Keys {
     static let screenshotTakenOver = Key<Bool>("screenshotTakenOver", default: false)
     static let screenshotOriginalLocation = Key<String?>("screenshotOriginalLocation", default: nil)
     static let screenshotOriginalThumbnail = Key<Bool?>("screenshotOriginalThumbnail", default: nil)
+    static let screenshotOriginalRecordingLocation = Key<String?>("screenshotOriginalRecordingLocation", default: nil)
+    /// Takeovers made by 1.0.67 left recordings alone; their recording location must not be "restored" to nothing.
+    static let screenshotRecordingTakenOver = Key<Bool>("screenshotRecordingTakenOver", default: false)
     static let expandedDragDetection = Key<Bool>("expandedDragDetection", default: true)
     
     // MARK: Calendar

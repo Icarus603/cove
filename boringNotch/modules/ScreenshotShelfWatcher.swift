@@ -2,7 +2,7 @@
 //  ScreenshotShelfWatcher.swift
 //  boringNotch
 //
-//  The screenshot takeover. While it is on, the system saves screenshots into Cove's own folder with the
+//  The screenshot takeover. While it is on, the system saves screenshots and screen recordings into Cove's own folder with the
 //  floating thumbnail off, and every file that lands there goes on the shelf as a temporary item: it never reaches the Desktop,
 //  and it is deleted when its item leaves the shelf. The system's own `location` and `show-thumbnail` are kept in Defaults and
 //  put back when the setting is turned off or Cove quits (and on the next launch, should Cove have died before that).
@@ -31,6 +31,10 @@ final class ScreenshotShelfWatcher {
     func restoreSystemSettings() {
         guard Defaults[.screenshotTakenOver] else { return }
         Self.write("location-screenshot", Defaults[.screenshotOriginalLocation] as CFString?)
+        if Defaults[.screenshotRecordingTakenOver] {
+            Self.write("location-screenrecording", Defaults[.screenshotOriginalRecordingLocation] as CFString?)
+            Defaults[.screenshotRecordingTakenOver] = false
+        }
         Self.write("show-thumbnail", Defaults[.screenshotOriginalThumbnail].map { $0 as CFBoolean })
         Defaults[.screenshotTakenOver] = false
         Log.notice("screenshots: system settings restored")
@@ -39,12 +43,17 @@ final class ScreenshotShelfWatcher {
     private func start() {
         let folder = ScreenshotLocation.managedFolder
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if !Defaults[.screenshotRecordingTakenOver] {
+            Defaults[.screenshotOriginalRecordingLocation] = Self.read("location-screenrecording") as? String
+            Defaults[.screenshotRecordingTakenOver] = true
+        }
         if !Defaults[.screenshotTakenOver] {
             Defaults[.screenshotOriginalLocation] = Self.read("location-screenshot") as? String
             Defaults[.screenshotOriginalThumbnail] = Self.read("show-thumbnail") as? Bool
             Defaults[.screenshotTakenOver] = true
         }
         Self.write("location-screenshot", folder.path as CFString)
+        Self.write("location-screenrecording", folder.path as CFString)
         Self.write("show-thumbnail", kCFBooleanFalse)
 
         guard source == nil else { return }
