@@ -19,6 +19,7 @@ struct GeneralSettings: View {
 
     @Default(.showEmojis) var showEmojis
     @Default(.minimumHoverDuration) var minimumHoverDuration
+    @Default(.rememberedTabMinutes) var rememberedTabMinutes
     @Default(.nonNotchHeight) var nonNotchHeight
     @Default(.nonNotchHeightMode) var nonNotchHeightMode
     @Default(.notchHeight) var notchHeight
@@ -157,6 +158,13 @@ struct GeneralSettings: View {
                     Text("Enable haptic feedback")
             }
             Toggle("Remember last tab", isOn: $coordinator.openLastTabByDefault)
+            if coordinator.openLastTabByDefault {
+                Picker("Forget it after", selection: $rememberedTabMinutes) {
+                    ForEach([1, 2, 5, 10, 30], id: \.self) { minutes in
+                        Text("\(minutes) min").tag(minutes)
+                    }
+                }
+            }
             if openNotchOnHover {
                 Slider(value: $minimumHoverDuration, in: 0...1, step: 0.1) {
                     HStack {

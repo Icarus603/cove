@@ -7,6 +7,7 @@
 
 import Combine
 import Defaults
+import NotchKit
 import SwiftUI
 
 #if DEBUG
@@ -169,7 +170,7 @@ class BoringViewModel: NSObject, ObservableObject {
     }
 
     /// How long a closed notch remembers its page before the next opening starts on Home again.
-    static let rememberedTabLifetime: TimeInterval = 120
+    private static var rememberedTabLifetime: TimeInterval { TimeInterval(max(1, Defaults[.rememberedTabMinutes]) * 60) }
     private var homeResetTask: Task<Void, Never>?
 
     func open(pinned: Bool = false) {
@@ -233,10 +234,14 @@ class BoringViewModel: NSObject, ObservableObject {
         // With "Remember last tab" the page stays for a while (a quick reopen finds it where it was); after that, and at once
         // without the setting, the next opening starts on Home. Files in the shelf do not decide the page.
         homeResetTask?.cancel()
-        if coordinator.openLastTabByDefault {
+        if NotchKeyboard.remembersPageOnClose(rememberEnabled: coordinator.openLastTabByDefault,
+                                              isShelfPage: coordinator.currentView == .shelf,
+                                              shelfIsEmpty: ShelfStateViewModel.shared.isEmpty) {
             homeResetTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(Self.rememberedTabLifetime))
-                guard !Task.isCancelled, let self, self.notchState == .closed else { return }
+                guard !Task.isCancelled, let self, self.notchState == .closed,
+                      NotchKeyboard.shouldResetToHome(rememberEnabled: self.coordinator.openLastTabByDefault,
+                                                      anyNotchOpen: AppDelegate.current?.isAnyNotchOpen ?? false) else { return }
                 self.coordinator.currentView = .home
             }
         } else {

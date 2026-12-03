@@ -146,6 +146,9 @@ extension Defaults.Keys {
     // Option key modifier behaviour for media keys
     static let optionKeyAction = Key<OptionKeyAction>("optionKeyAction", default: OptionKeyAction.openSettings)
     
+    // How long a closed notch remembers its page before it starts on Home again (minutes)
+    static let rememberedTabMinutes = Key<Int>("rememberedTabMinutes", default: 2)
+
     // MARK: Shelf
     static let boringShelf = Key<Bool>("boringShelf", default: true)
     static let shelfTapToOpen = Key<Bool>("shelfTapToOpen", default: true)

@@ -397,6 +397,12 @@ private struct DraggableClickHandler<Content: View>: NSViewRepresentable {
                 }
             }
             draggedItems.removeAll()
+
+            // Taken out of the notch: it closes by itself, as it would after the pointer simply left it.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(150))
+                AppDelegate.current?.handleShelfDragEnded()
+            }
         }
         
         func ignoreModifierKeys(for session: NSDraggingSession) -> Bool {

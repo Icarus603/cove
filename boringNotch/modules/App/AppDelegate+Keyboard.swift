@@ -148,6 +148,20 @@ extension AppDelegate {
         }
     }
 
+    /// A drag that started in the notch (a shelf item taken out) has ended. The pointer's exit never reached the notch while the
+    /// drag ran, so nothing would close it: close every open notch the pointer is no longer over, except a pinned one.
+    @MainActor
+    func handleShelfDragEnded() {
+        guard isAnyNotchOpen, !SharingStateManager.shared.preventNotchClose else { return }
+        for model in [vm] + Array(viewModels.values) where model.notchState == .open
+            && NotchKeyboard.shouldCloseAfterShelfDrag(
+                isPinnedOpen: model.isPinnedOpen, isPointerOver: model.isMouseHovering(),
+                isDropTargeted: model.anyDropZoneTargeting, isPopoverActive: model.isBatteryPopoverActive,
+                closeIsBlocked: SharingStateManager.shared.preventNotchClose) {
+            model.close()
+        }
+    }
+
     @MainActor
     func handleOutsideMouseClick() {
         guard isAnyNotchOpen else { return }

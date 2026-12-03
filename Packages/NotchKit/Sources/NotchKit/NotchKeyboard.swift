@@ -166,3 +166,24 @@ extension NotchKeyboard {
         return !openScreens.contains { $0.isPointerOver || $0.isDropTargeted || $0.isPopoverActive }
     }
 }
+
+extension NotchKeyboard {
+    /// Whether an open notch closes now that a drag taken out of it has ended. The pointer leaving during the drag never reached
+    /// the notch, so nothing else would close it. A pinned notch stays: the user asked for it to stay open.
+    public static func shouldCloseAfterShelfDrag(
+        isPinnedOpen: Bool, isPointerOver: Bool, isDropTargeted: Bool, isPopoverActive: Bool, closeIsBlocked: Bool
+    ) -> Bool {
+        !closeIsBlocked && !isPinnedOpen && !isPointerOver && !isDropTargeted && !isPopoverActive
+    }
+
+    /// Whether the page a closed notch remembered is dropped for Home: the remembered time ran out with no notch open on any
+    /// screen. An empty shelf is never worth remembering, so that case is decided at closing, not here.
+    public static func shouldResetToHome(rememberEnabled: Bool, anyNotchOpen: Bool) -> Bool {
+        rememberEnabled && !anyNotchOpen
+    }
+
+    /// Whether closing leaves the page to the timer (true) or goes to Home at once (false).
+    public static func remembersPageOnClose(rememberEnabled: Bool, isShelfPage: Bool, shelfIsEmpty: Bool) -> Bool {
+        rememberEnabled && !(isShelfPage && shelfIsEmpty)
+    }
+}

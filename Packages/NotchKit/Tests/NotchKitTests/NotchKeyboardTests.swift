@@ -180,3 +180,28 @@ struct OutsideClickTests {
         #expect(!close(pinned, editing: true))
     }
 }
+
+struct ShelfDragAndHomeTests {
+    private func closes(pinned: Bool = false, over: Bool = false, targeted: Bool = false, popover: Bool = false, blocked: Bool = false) -> Bool {
+        NotchKeyboard.shouldCloseAfterShelfDrag(isPinnedOpen: pinned, isPointerOver: over, isDropTargeted: targeted,
+                                                isPopoverActive: popover, closeIsBlocked: blocked)
+    }
+
+    @Test func closesAfterADragOut() { #expect(closes()) }
+    @Test func keepsAPinnedNotch() { #expect(!closes(pinned: true)) }
+    @Test func keepsANotchTheDragCameBackTo() { #expect(!closes(over: true)); #expect(!closes(targeted: true)) }
+    @Test func keepsANotchWithAPopoverOrSharing() { #expect(!closes(popover: true)); #expect(!closes(blocked: true)) }
+
+    @Test func homeOnlyWhenRememberingAndEveryNotchIsClosed() {
+        #expect(NotchKeyboard.shouldResetToHome(rememberEnabled: true, anyNotchOpen: false))
+        #expect(!NotchKeyboard.shouldResetToHome(rememberEnabled: true, anyNotchOpen: true))
+        #expect(!NotchKeyboard.shouldResetToHome(rememberEnabled: false, anyNotchOpen: false))
+    }
+
+    @Test func anEmptyShelfIsNotRemembered() {
+        #expect(!NotchKeyboard.remembersPageOnClose(rememberEnabled: true, isShelfPage: true, shelfIsEmpty: true))
+        #expect(NotchKeyboard.remembersPageOnClose(rememberEnabled: true, isShelfPage: true, shelfIsEmpty: false))
+        #expect(NotchKeyboard.remembersPageOnClose(rememberEnabled: true, isShelfPage: false, shelfIsEmpty: true))
+        #expect(!NotchKeyboard.remembersPageOnClose(rememberEnabled: false, isShelfPage: false, shelfIsEmpty: false))
+    }
+}

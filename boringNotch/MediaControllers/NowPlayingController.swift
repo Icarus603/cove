@@ -154,7 +154,8 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
     // MARK: - Protocol Implementation
     /// Playback commands go through the bundled adapter: macOS 15.4 and later ignore MediaRemote commands that an app sends
     /// itself (they return without doing anything), while the adapter's helper process is allowed to send them.
-    private static func adapter(_ arguments: String...) {
+    /// `onFailure` runs on the main actor when the command could not be sent, so a guess shown in the meantime can be undone.
+    private static func adapter(_ arguments: String..., onFailure: (@MainActor @Sendable () -> Void)? = nil) {
         guard let script = Bundle.main.url(forResource: "mediaremote-adapter", withExtension: "pl"),
               let framework = Bundle.main.privateFrameworksPath?.appending("/MediaRemoteAdapter.framework") else { return }
         let process = Process()
@@ -162,19 +163,36 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
         process.arguments = [script.path, framework] + arguments
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
-        try? process.run()
+        process.terminationHandler = { finished in
+            guard finished.terminationStatus != 0 else { return }
+            Log.debug("mediaremote-adapter \(arguments.joined(separator: " ")) failed with status \(finished.terminationStatus)")
+            if let onFailure { Task { @MainActor in onFailure() } }
+        }
+        do { try process.run() } catch {
+            Log.debug("mediaremote-adapter could not start: \(error)")
+            if let onFailure { Task { @MainActor in onFailure() } }
+        }
+    }
+
+    /// The button flips at once; the adapter's next report confirms it, and a failed send puts it back.
+    private func setPlayingGuess(_ playing: Bool) {
+        playbackState.isPlaying = playing
     }
 
     func play() async {
-        Self.adapter("send", "0")
+        setPlayingGuess(true)
+        Self.adapter("send", "0") { [weak self] in self?.setPlayingGuess(false) }
     }
 
     func pause() async {
-        Self.adapter("send", "1")
+        setPlayingGuess(false)
+        Self.adapter("send", "1") { [weak self] in self?.setPlayingGuess(true) }
     }
 
     func togglePlay() async {
-        Self.adapter("send", "2")
+        let was = playbackState.isPlaying
+        setPlayingGuess(!was)
+        Self.adapter("send", "2") { [weak self] in self?.setPlayingGuess(was) }
     }
 
     func nextTrack() async {
