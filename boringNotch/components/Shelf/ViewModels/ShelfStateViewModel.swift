@@ -92,21 +92,19 @@ final class ShelfStateViewModel: ObservableObject {
     func cleanupInvalidItems() {
         Task { [weak self] in
             guard let self else { return }
-            var keep: [ShelfItem] = []
+            // Only the items found invalid go: an item dropped while this runs is not in `invalid`, and rewriting the whole
+            // list from the snapshot would take it away again.
+            var invalid: [ShelfItem] = []
             for item in self.items {
-                switch item.kind {
-                case .file(let data):
-                    let bookmark = Bookmark(data: data)
-                    if await bookmark.validate() {
-                        keep.append(item)
-                    } else {
-                        item.cleanupStoredData()
-                    }
-                default:
-                    keep.append(item)
-                }
+                if case .file(let data) = item.kind, await !Bookmark(data: data).validate() { invalid.append(item) }
             }
-            await MainActor.run { self.items = keep }
+            await MainActor.run {
+                guard !invalid.isEmpty else { return }
+                for item in invalid { item.cleanupStoredData() }
+                let gone = Set(invalid.map(\.id))
+                Log.notice("shelf: \(gone.count) items whose files are gone were removed")
+                self.items.removeAll { gone.contains($0.id) }
+            }
         }
     }
 
