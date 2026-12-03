@@ -156,6 +156,10 @@ extension Defaults.Keys {
     static let copyOnDrag = Key<Bool>("copyOnDrag", default: false)
     static let autoRemoveShelfItems = Key<Bool>("autoRemoveShelfItems", default: false)
     static let screenshotsToShelf = Key<Bool>("screenshotsToShelf", default: false)
+    /// What the system had before the takeover (`com.apple.screencapture`), so it can be put back exactly.
+    static let screenshotTakenOver = Key<Bool>("screenshotTakenOver", default: false)
+    static let screenshotOriginalLocation = Key<String?>("screenshotOriginalLocation", default: nil)
+    static let screenshotOriginalThumbnail = Key<Bool?>("screenshotOriginalThumbnail", default: nil)
     static let expandedDragDetection = Key<Bool>("expandedDragDetection", default: true)
     
     // MARK: Calendar

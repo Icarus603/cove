@@ -2,9 +2,11 @@
 //  ScreenshotShelfWatcher.swift
 //  boringNotch
 //
-//  Puts every new screenshot the system saves on the shelf, so it never has to be dragged from the floating thumbnail (macOS
-//  cancels a thumbnail drag that is still running 3 s after the previous one ended; see CLAUDE.md). The shelf only refers
-//  to the file, as it does for anything dropped on it: the screenshot stays where the system saved it.
+//  The screenshot takeover. While it is on, the system saves screenshots (and screen recordings) into Cove's own folder with the
+//  floating thumbnail off, and every file that lands there goes on the shelf as a temporary item: it never reaches the Desktop,
+//  and it is deleted when its item leaves the shelf. The system's own `location` and `show-thumbnail` are kept in Defaults and
+//  put back when the setting is turned off or Cove quits (and on the next launch, should Cove have died before that).
+//  Background: macOS cancels a thumbnail drag that is still running 3 s after the previous one ended (see CLAUDE.md).
 //
 
 import AppKit
@@ -14,74 +16,92 @@ import Defaults
 final class ScreenshotShelfWatcher {
     static let shared = ScreenshotShelfWatcher()
 
-    private var query: NSMetadataQuery?
-    private var seen = Set<String>()
-    private var observers: [NSObjectProtocol] = []
+    private static let domain = "com.apple.screencapture" as CFString
+    private var source: DispatchSourceFileSystemObject?
+    private var pending: Task<Void, Never>?
 
     private init() {}
 
-    /// Starts or stops watching to match the setting. Call at launch and whenever the setting changes.
+    /// Starts or stops the takeover to match the setting. Call at launch and whenever the setting changes.
     func apply() {
         if Defaults[.screenshotsToShelf] { start() } else { stop() }
     }
 
+    /// Puts the system's settings back. Safe to call at any time.
+    func restoreSystemSettings() {
+        guard Defaults[.screenshotTakenOver] else { return }
+        Self.write("location", Defaults[.screenshotOriginalLocation] as CFString?)
+        Self.write("show-thumbnail", Defaults[.screenshotOriginalThumbnail].map { $0 as CFBoolean })
+        Defaults[.screenshotTakenOver] = false
+        Log.notice("screenshots: system settings restored")
+    }
+
     private func start() {
-        guard query == nil else { return }
-        let folder = ScreenshotLocation.folder()
-        let query = NSMetadataQuery()
-        query.predicate = NSPredicate(format: "%K == 1", "kMDItemIsScreenCapture")
-        query.searchScopes = [folder.path]
-        query.notificationBatchingInterval = 0.2
-        let center = NotificationCenter.default
-        observers = [
-            center.addObserver(forName: .NSMetadataQueryDidFinishGathering, object: query, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.rememberExisting() }
-            },
-            center.addObserver(forName: .NSMetadataQueryDidUpdate, object: query, queue: .main) { [weak self] note in
-                let added = note.userInfo?[NSMetadataQueryUpdateAddedItemsKey] as? [NSMetadataItem] ?? []
-                MainActor.assumeIsolated { self?.take(added) }
-            },
-        ]
-        self.query = query
-        query.start()
-        Log.notice("screenshots: watching \(folder.path)")
+        let folder = ScreenshotLocation.managedFolder
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if !Defaults[.screenshotTakenOver] {
+            Defaults[.screenshotOriginalLocation] = Self.read("location") as? String
+            Defaults[.screenshotOriginalThumbnail] = Self.read("show-thumbnail") as? Bool
+            Defaults[.screenshotTakenOver] = true
+        }
+        Self.write("location", folder.path as CFString)
+        Self.write("show-thumbnail", kCFBooleanFalse)
+
+        guard source == nil else { return }
+        let fd = open(folder.path, O_EVTONLY)
+        guard fd >= 0 else { Log.error("screenshots: cannot watch \(folder.path)"); return }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: .write, queue: .main)
+        source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.scheduleScan() } }
+        source.setCancelHandler { close(fd) }
+        source.resume()
+        self.source = source
+        Log.notice("screenshots: taking over, saving to \(folder.path)")
+        scheduleScan()   // whatever was left from before is shelved too
     }
 
     private func stop() {
-        guard let query else { return }
-        query.stop()
-        observers.forEach(NotificationCenter.default.removeObserver)
-        observers = []
-        self.query = nil
-        seen.removeAll()
-        Log.notice("screenshots: no longer watching")
+        source?.cancel()
+        source = nil
+        pending?.cancel()
+        restoreSystemSettings()
     }
 
-    /// What the folder already holds when the watching starts is not new.
-    private func rememberExisting() {
-        guard let query else { return }
-        for case let item as NSMetadataItem in query.results {
-            if let path = item.value(forAttribute: NSMetadataItemPathKey) as? String { seen.insert(path) }
+    private func scheduleScan() {
+        pending?.cancel()
+        pending = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
+            self?.scan()
         }
     }
 
-    private func take(_ items: [NSMetadataItem]) {
-        guard !AppModules.registry.disabledIDs.contains(NotchViews.shelf.id) else { return }
+    private func scan() {
+        let folder = ScreenshotLocation.managedFolder
+        let urls = (try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey])) ?? []
         var added: [ShelfItem] = []
-        for item in items {
-            guard let path = item.value(forAttribute: NSMetadataItemPathKey) as? String, seen.insert(path).inserted else { continue }
-            let created = item.value(forAttribute: NSMetadataItemFSCreationDateKey) as? Date
-            guard ScreenshotLocation.isFresh(created: created) else {
-                Log.notice("screenshots: \((path as NSString).lastPathComponent) is not new, left alone")
+        var unsettled = false
+        for url in urls where ScreenshotLocation.isCandidate(name: url.lastPathComponent) {
+            let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .isRegularFileKey])
+            guard values?.isRegularFile == true else { continue }
+            guard ScreenshotLocation.isSettled(modified: values?.contentModificationDate) else { unsettled = true; continue }
+            guard let bookmark = try? Bookmark(url: url) else {
+                Log.notice("screenshots: no bookmark could be made for \(url.lastPathComponent)")
                 continue
             }
-            guard let bookmark = try? Bookmark(url: URL(fileURLWithPath: path)) else {
-                Log.notice("screenshots: no bookmark could be made for \((path as NSString).lastPathComponent)")
-                continue
-            }
-            added.append(ShelfItem(kind: .file(bookmark: bookmark.data), isTemporary: false))
-            Log.notice("screenshots: \((path as NSString).lastPathComponent) put on the shelf")
+            added.append(ShelfItem(kind: .file(bookmark: bookmark.data), isTemporary: true))
+            Log.notice("screenshots: \(url.lastPathComponent) put on the shelf")
         }
-        ShelfStateViewModel.shared.add(added)
+        ShelfStateViewModel.shared.add(added)   // already shelved files are skipped there
+        if unsettled { scheduleScan() }
+    }
+
+    private static func read(_ key: String) -> Any? {
+        CFPreferencesCopyAppValue(key as CFString, domain)
+    }
+
+    private static func write(_ key: String, _ value: CFPropertyList?) {
+        CFPreferencesSetAppValue(key as CFString, value, domain)
+        CFPreferencesAppSynchronize(domain)
     }
 }

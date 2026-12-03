@@ -2,28 +2,29 @@
 //  ScreenshotLocation.swift
 //  boringNotch
 //
-//  Where the system saves screenshots, and whether one counts as just taken. Kept apart from the watcher so scripts/test-screenshots.sh
-//  can compile it alone.
+//  The pure rules of the screenshot takeover: where Cove's own screenshot folder is and which files in it are ready to go on the shelf.
+//  Kept apart from the watcher so scripts/test-screenshots.sh can compile it alone.
 //
 
 import Foundation
 
-/// Where the system saves screenshots: the `location` of `com.apple.screencapture`, the Desktop when it is not set.
 enum ScreenshotLocation {
-    static func folder(preference: String? = UserDefaults(suiteName: "com.apple.screencapture")?.string(forKey: "location")) -> URL {
-        if let preference, !preference.isEmpty {
-            return URL(fileURLWithPath: (preference as NSString).expandingTildeInPath, isDirectory: true)
-        }
-        return FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSHomeDirectory() + "/Desktop", isDirectory: true)
+    /// The folder the system is pointed at while the takeover is on. Everything in it belongs to the shelf.
+    static var managedFolder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("Cove/Screenshots", isDirectory: true)
     }
 
-    /// A screenshot older than this when Spotlight reports it was not just taken (an old file the index only now noticed).
-    static let freshness: TimeInterval = 60
+    /// Hidden names are the system's half-written files; they are never taken.
+    static func isCandidate(name: String) -> Bool {
+        !name.isEmpty && !name.hasPrefix(".") && !name.hasSuffix(".tmp") && !name.hasSuffix(".part")
+    }
 
-    static func isFresh(created: Date?, now: Date = Date()) -> Bool {
-        guard let created else { return false }
-        let age = now.timeIntervalSince(created)
-        return age >= -5 && age <= freshness
+    /// A file still being written is left for the next look.
+    static let settleTime: TimeInterval = 0.6
+
+    static func isSettled(modified: Date?, now: Date = Date()) -> Bool {
+        guard let modified else { return false }
+        return now.timeIntervalSince(modified) >= settleTime
     }
 }

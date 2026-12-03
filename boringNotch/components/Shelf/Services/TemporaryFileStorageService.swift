@@ -31,7 +31,8 @@ class TemporaryFileStorageService {
     func removeTemporaryFileIfNeeded(at url: URL) {
         let tempDirectory = URL(fileURLWithPath: NSTemporaryDirectory())
 
-        guard url.path.hasPrefix(tempDirectory.path) else {
+        let screenshots = ScreenshotLocation.managedFolder
+        guard url.path.hasPrefix(tempDirectory.path) || url.path.hasPrefix(screenshots.path + "/") else {
             Log.notice("Attempted to remove temporary file outside temp directory: \(url.path)")
             return
         }
@@ -43,7 +44,7 @@ class TemporaryFileStorageService {
             Log.debug("Deleted file: \(url.path)")
 
             let contents = try FileManager.default.contentsOfDirectory(atPath: folderURL.path)
-            if contents.isEmpty {
+            if contents.isEmpty, folderURL.standardizedFileURL != screenshots.standardizedFileURL {
                 try FileManager.default.removeItem(at: folderURL)
                 Log.debug("Folder was empty, deleted folder: \(folderURL.path)")
             } else {

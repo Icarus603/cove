@@ -50,9 +50,12 @@ struct Shelf: View {
                     Text("Remove from shelf after dragging")
                 }
                 Defaults.Toggle(key: .screenshotsToShelf) {
-                    Text("Add new screenshots to the shelf")
+                    Text("Send screenshots straight to the shelf")
                 }
                 .onChange(of: screenshotsToShelf) { ScreenshotShelfWatcher.shared.apply() }
+                Text("While Cove runs, screenshots and screen recordings skip the Desktop and the floating thumbnail. Removing one from the shelf deletes it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
 
             } header: {
                 HStack {
