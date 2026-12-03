@@ -180,6 +180,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NotchScrollElasticity.install()
         // Agents must be listening for hooks from launch, not from the first time the notch opens.
         AppModules.bootstrap()
+        ScreenshotShelfWatcher.shared.apply()
         installNotchKeyMonitor()
         installOutsideClickMonitor()
         #if DEBUG

@@ -13,6 +13,7 @@ struct Shelf: View {
     @Default(.shelfTapToOpen) var shelfTapToOpen: Bool
     @Default(.quickShareProvider) var quickShareProvider
     @Default(.expandedDragDetection) var expandedDragDetection: Bool
+    @Default(.screenshotsToShelf) var screenshotsToShelf: Bool
     @StateObject private var quickShareService = QuickShareService.shared
 
     private var selectedProvider: QuickShareProvider? {
@@ -48,6 +49,10 @@ struct Shelf: View {
                 Defaults.Toggle(key: .autoRemoveShelfItems) {
                     Text("Remove from shelf after dragging")
                 }
+                Defaults.Toggle(key: .screenshotsToShelf) {
+                    Text("Add new screenshots to the shelf")
+                }
+                .onChange(of: screenshotsToShelf) { ScreenshotShelfWatcher.shared.apply() }
 
             } header: {
                 HStack {
