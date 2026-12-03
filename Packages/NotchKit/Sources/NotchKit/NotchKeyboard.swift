@@ -18,6 +18,8 @@ public struct NotchKeyContext: Sendable {
     /// Position of the tab on screen, or nil when it is not one of the visible tabs.
     public var currentTabIndex: Int?
     public var isPlayerTab: Bool
+    /// The Home page is showing; Space plays and pauses whatever music its controls drive.
+    public var isHomeTab: Bool
     /// The Player is showing a video full screen (Esc belongs to it then).
     public var isPlayerFullScreen: Bool
     /// Something is loaded in the player.
@@ -30,12 +32,13 @@ public struct NotchKeyContext: Sendable {
     public var canShowVideo: Bool
 
     public init(
-        tabCount: Int, currentTabIndex: Int? = nil, isPlayerTab: Bool = false, isPlayerFullScreen: Bool = false,
+        tabCount: Int, currentTabIndex: Int? = nil, isPlayerTab: Bool = false, isHomeTab: Bool = false, isPlayerFullScreen: Bool = false,
         hasCurrentMedia: Bool = false, hasQueue: Bool = false, showingVideo: Bool = false, canShowVideo: Bool = false
     ) {
         self.tabCount = tabCount
         self.currentTabIndex = currentTabIndex
         self.isPlayerTab = isPlayerTab
+        self.isHomeTab = isHomeTab
         self.isPlayerFullScreen = isPlayerFullScreen
         self.hasCurrentMedia = hasCurrentMedia
         self.hasQueue = hasQueue
@@ -46,6 +49,8 @@ public struct NotchKeyContext: Sendable {
 
 public enum PlayerKeyCommand: Equatable, Sendable {
     case togglePlayPause
+    /// Space on Home: the same as the play/pause button there (the Player's own queue, or the system's now-playing app).
+    case toggleHomeMusic
     /// Nothing is loaded: start the first item of the list on screen.
     case playFirstVisible
     case skip(seconds: Double)
@@ -100,6 +105,10 @@ public enum NotchKeyboard {
                 let next = ((context.currentTabIndex ?? 0) + delta + context.tabCount) % context.tabCount
                 return .perform(.selectTab(next))
             }
+        }
+
+        if context.isHomeTab, modifiers.isEmpty, keyCode == space {
+            return .perform(.player(isRepeat ? .none : .toggleHomeMusic))
         }
 
         guard context.isPlayerTab, modifiers.isEmpty else { return .passThrough }

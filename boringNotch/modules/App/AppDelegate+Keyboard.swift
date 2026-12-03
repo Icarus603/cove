@@ -79,6 +79,7 @@ extension AppDelegate {
             tabCount: modules.count,
             currentTabIndex: modules.firstIndex { $0.id == currentID },
             isPlayerTab: currentID == PlayerModule.moduleID,
+            isHomeTab: coordinator.currentView == .home,
             isPlayerFullScreen: ui.isFullScreen,
             hasCurrentMedia: engine.current != nil,
             hasQueue: !engine.queueOrder.isEmpty,
@@ -113,6 +114,9 @@ extension AppDelegate {
         switch command {
         case .togglePlayPause:
             engine.togglePlayPause()
+        case .toggleHomeMusic:
+            if HomeNowPlaying.shared.isActive { HomeNowPlaying.shared.togglePlay() } else { MusicManager.shared.togglePlay() }
+            return
         case .playFirstVisible:
             if let first = ui.visibleItems.first { ui.play(first, in: ui.visibleItems) }
         case .skip(let seconds):

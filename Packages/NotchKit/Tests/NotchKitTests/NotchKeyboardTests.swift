@@ -67,6 +67,26 @@ struct TabKeyTests {
     }
 }
 
+struct HomeKeyTests {
+    private let onHome = NotchKeyContext(tabCount: 4, currentTabIndex: 0, isHomeTab: true)
+
+    @Test func spaceTogglesTheMusicOnHome() {
+        #expect(resolve(49, " ", [], onHome) == player(.toggleHomeMusic))
+    }
+
+    @Test func aHeldSpaceDoesNothingOnHome() {
+        #expect(resolve(49, " ", isRepeat: true, onHome) == player(.none))
+    }
+
+    @Test func spaceWithAModifierPassesThroughOnHome() {
+        #expect(resolve(49, " ", .command, onHome) == .passThrough)
+    }
+
+    @Test func otherKeysPassThroughOnHome() {
+        #expect(resolve(0, "m", [], onHome) == .passThrough)
+    }
+}
+
 struct PlayerKeyTests {
     @Test func playerKeysOnlyWorkOnThePlayerTab() {
         #expect(resolve(49, " ", [], home) == .passThrough)
