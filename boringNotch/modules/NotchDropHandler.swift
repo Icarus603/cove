@@ -214,21 +214,38 @@ final class NotchHostingView<Content: View>: NSHostingView<Content> {
         return .copy
     }
 
+    // The drag trace below (`log show --predicate 'subsystem == "app.cove.notch"'`) is what tells a drop that Cove
+    // refused from one the system took away (Mission Control opening under a three-finger drag, the source cancelling).
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        follow(sender)
+        Log.notice("drop: drag \(sender.draggingSequenceNumber) entered, notch \(viewModel.notchState)")
+        return follow(sender)
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { follow(sender) }
 
+    override func draggingEnded(_ sender: NSDraggingInfo) {
+        Log.notice("drop: drag \(sender.draggingSequenceNumber) ended")
+        // A drag the source cancels with the pointer still over the notch is never followed by an exit, so the lit frame of
+        // the shelf would stay lit for good.
+        setTargets(shelf: false, airDrop: false)
+        super.draggingEnded(sender)
+    }
+
     override func draggingExited(_ sender: NSDraggingInfo?) {
+        Log.notice("drop: drag \(sender?.draggingSequenceNumber ?? -1) exited")
         setTargets(shelf: false, airDrop: false)
     }
 
-    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { takes(sender) }
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let ok = takes(sender)
+        Log.notice("drop: drag \(sender.draggingSequenceNumber) prepare \(ok)")
+        return ok
+    }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         guard takes(sender) else { return false }
         let snapshot = NotchDropHandler.snapshot(from: sender.draggingPasteboard)
+        Log.notice("drop: drag \(sender.draggingSequenceNumber) performed: \(snapshot.fileURLs.count) files, \(snapshot.promiseReceivers.count) promises")
         let toAirDrop = overAirDrop(sender)
         if AppModules.registry.disabledIDs.contains(NotchViews.shelf.id) {
             setTargets(shelf: false, airDrop: false)

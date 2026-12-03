@@ -26,6 +26,7 @@ Cove is a macOS 14+ (Apple Silicon) menu-bar app that turns the notch into a tab
 ## Guardrails
 
 - Ghostty integration (`TerminalVisibilityDetector` / `TerminalActivator`): sessions in `~/.codeisland/sessions.json` often record `ttyPath = "/dev/tty"` and Ghostty's working directory may stay at `$HOME`. Ignore `"/dev/tty"` and resolve the real TTY/shell ancestor via `cliPid` (`ProcessRunner.ttyForPid`, ignoring `"??"`).
+- Screenshot-thumbnail drags into the Shelf: macOS (`screencaptureui` + WindowManager) closes each drag's connection about 3.0 s after that drag ends, and WindowManager reads a close as the end of the *current* drag of the same app. A thumbnail drag that is still running at that moment is cancelled (Cove sees `entered`, then `exited`, no `prepare`; the screenshot slides away and is deleted). This is not Cove's doing and cannot be fixed here; waiting 3 s between thumbnail drags avoids it. Check `log show --predicate 'subsystem == "app.cove.notch"'` for `drop:` lines before touching `NotchDropHandler`.
 - Keep the 9-step `OnboardingView` flow intact unless explicitly asked to change it.
 - Debug builds must use the shared "Cove Local Signing" certificate (`Identifier=app.cove.notch`) so macOS keeps Accessibility ("Replace system HUD") and Automation (Ghostty) grants across rebuilds.
 
