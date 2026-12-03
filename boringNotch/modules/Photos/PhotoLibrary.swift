@@ -48,6 +48,10 @@ final class PhotoLibrary: ObservableObject {
         thumbnails = PhotoThumbnails(directory: self.directory.appendingPathComponent("thumbnails", isDirectory: true))
         openStore()
         Task { await reloadSummary(); await checkAvailability() }
+        // A file deleted while Cove ran is noticed when the user comes back to it.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in await self?.checkAvailability() }
+        }
     }
 
     private func openStore() {
@@ -229,28 +233,36 @@ final class PhotoLibrary: ObservableObject {
 
     // MARK: Files that moved
 
-    /// Looks for every photo's file, following bookmarks for ones that moved. What is not found is marked missing.
+    /// Looks for every photo's file, following bookmarks for ones that moved. Photos whose file was deleted (or trashed) are
+    /// taken out of the library; what is out of reach, such as on a drive that is not connected, is marked missing.
     func checkAvailability() async {
         guard let store, let refs = try? await store.fileReferences() else { return }
-        let result = await Task.detached(priority: .utility) { () -> (missing: [Int64], found: [Int64], moved: [(Int64, String, Data?)]) in
-            var missing: [Int64] = [], found: [Int64] = []
+        let result = await Task.detached(priority: .utility) { () -> (missing: [Int64], found: [Int64], deleted: [Int64], moved: [(Int64, String, Data?)]) in
+            var missing: [Int64] = [], found: [Int64] = [], deleted: [Int64] = []
             var moved: [(Int64, String, Data?)] = []
             for ref in refs {
-                if FileManager.default.fileExists(atPath: ref.path) { found.append(ref.id); continue }
+                if FileManager.default.fileExists(atPath: ref.path) {
+                    if LibraryFileState.isInTrash(ref.path) { deleted.append(ref.id) } else { found.append(ref.id) }
+                    continue
+                }
                 if let bookmark = ref.bookmark {
                     var stale = false
                     if let url = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], relativeTo: nil, bookmarkDataIsStale: &stale),
                        FileManager.default.fileExists(atPath: url.path) {
-                        moved.append((ref.id, url.path, try? url.bookmarkData()))
+                        if LibraryFileState.isInTrash(url.path) { deleted.append(ref.id) } else { moved.append((ref.id, url.path, try? url.bookmarkData())) }
                         continue
                     }
                 }
-                missing.append(ref.id)
+                if LibraryFileState.volumeIsMounted(ref.path) { deleted.append(ref.id) } else { missing.append(ref.id) }
             }
-            return (missing, found, moved)
+            return (missing, found, deleted, moved)
         }.value
         for (id, path, bookmark) in result.moved { try? await store.updateLocation(id: id, path: path, bookmark: bookmark) }
         try? await store.setMissing(result.missing, found: result.found)
+        if !result.deleted.isEmpty {
+            try? await store.remove(result.deleted)
+            thumbnails.remove(result.deleted)
+        }
         await changed()
     }
 

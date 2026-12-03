@@ -50,6 +50,10 @@ final class PlayerLibrary: ObservableObject {
         try? FileManager.default.createDirectory(at: artworkDirectory, withIntermediateDirectories: true)
         load()
         Task { await checkAvailability() }
+        // A file deleted while Cove ran is noticed when the user comes back to it.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in await self?.checkAvailability() }
+        }
     }
 
     private var libraryFile: URL { directory.appendingPathComponent("library.json") }
@@ -298,33 +302,40 @@ final class PlayerLibrary: ObservableObject {
     }
 
     /// What looking for one file found. Done off the main thread: a library on a network drive can take seconds.
-    private enum Found { case here, moved(path: String, bookmark: Data?), gone }
+    /// `gone` is out of reach (an unmounted drive, maybe); `deleted` is certainly deleted or in the Trash.
+    private enum Found { case here, moved(path: String, bookmark: Data?), gone, deleted }
 
     private nonisolated static func look(path: String, bookmark: Data?) -> Found {
-        if FileManager.default.fileExists(atPath: path) { return .here }
-        guard let bookmark else { return .gone }
+        if FileManager.default.fileExists(atPath: path) { return LibraryFileState.isInTrash(path) ? .deleted : .here }
+        let unreachable: Found = LibraryFileState.volumeIsMounted(path) ? .deleted : .gone
+        guard let bookmark else { return unreachable }
         var stale = false
         guard let found = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], relativeTo: nil, bookmarkDataIsStale: &stale),
-              FileManager.default.fileExists(atPath: found.path) else { return .gone }
+              FileManager.default.fileExists(atPath: found.path) else { return unreachable }
+        if LibraryFileState.isInTrash(found.path) { return .deleted }
         return .moved(path: found.path, bookmark: stale ? (try? found.bookmarkData()) : nil)
     }
 
-    /// Looks for every item's file (and follows bookmarks); the ones not found are listed in `missing`. The looking happens in
-    /// the background; only the result comes back to the main thread.
+    /// Looks for every item's file (and follows bookmarks). Files that were deleted (or trashed) are taken out of the library;
+    /// the ones out of reach, such as on a drive that is not connected, are listed in `missing`. The looking happens in the
+    /// background; only the result comes back to the main thread.
     func checkAvailability() async {
         let snapshot = items.map { ($0.id, $0.path, $0.bookmark) }
         let results = await Task.detached(priority: .utility) { snapshot.map { ($0.0, Self.look(path: $0.1, bookmark: $0.2)) } }.value
         var gone: Set<UUID> = []
+        var deleted: Set<UUID> = []
         var changed = false
         for (id, found) in results {
             switch found {
             case .here: break
             case .gone: gone.insert(id)
+            case .deleted: deleted.insert(id)
             case .moved(let path, let bookmark):
                 if let index = byID[id] { items[index].path = path; if let bookmark { items[index].bookmark = bookmark }; changed = true }
             }
         }
         if gone != missing { missing = gone }
+        if !deleted.isEmpty { remove(deleted) }
         if changed { scheduleSave() }
     }
 
