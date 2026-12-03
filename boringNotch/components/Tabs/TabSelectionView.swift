@@ -17,6 +17,7 @@ struct TabPaddingKey: PreferenceKey {
 struct TabSelectionView: View {
     @ObservedObject var coordinator = BoringViewCoordinator.shared
     @ObservedObject var registry = AppModules.registry
+    @ObservedObject var shelf = ShelfStateViewModel.shared
     @Namespace var animation
     /// Room kept free beside the notch, so the last icon never touches it.
     static let clearanceFromNotch: CGFloat = 8
@@ -36,6 +37,12 @@ struct TabSelectionView: View {
                         }
                     }
                     .frame(height: 26)
+                    .overlay(alignment: .topTrailing) {
+                        // Files waiting in the shelf: a dot instead of opening on it.
+                        if tab == .shelf, !shelf.isEmpty, coordinator.currentView != .shelf {
+                            Circle().fill(Color.effectiveAccent).frame(width: 6, height: 6).padding(.top, 3).padding(.trailing, padding)
+                        }
+                    }
                     .foregroundStyle(tab == coordinator.currentView ? .white : .gray)
                     .background {
                         if tab == coordinator.currentView {

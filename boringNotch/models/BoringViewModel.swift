@@ -168,7 +168,12 @@ class BoringViewModel: NSObject, ObservableObject {
         return abs(x - frame.midX) > halfCore
     }
 
+    /// How long a closed notch remembers its page before the next opening starts on Home again.
+    static let rememberedTabLifetime: TimeInterval = 120
+    private var homeResetTask: Task<Void, Never>?
+
     func open(pinned: Bool = false) {
+        homeResetTask?.cancel()
         #if DEBUG
         traceNotch("open")
         #endif
@@ -225,13 +230,16 @@ class BoringViewModel: NSObject, ObservableObject {
         self.coordinator.sneakPeek.show = false
         self.edgeAutoOpenActive = false
 
-        // Set the current view to shelf if it contains files and the user enables openShelfByDefault
-        // Otherwise, if the user has not enabled openLastShelfByDefault, set the view to home
-        if !AppModules.registry.disabledIDs.contains(NotchViews.shelf.id),
-           !ShelfStateViewModel.shared.isEmpty,
-           Defaults[.openShelfByDefault] {
-            coordinator.currentView = .shelf
-        } else if !coordinator.openLastTabByDefault {
+        // With "Remember last tab" the page stays for a while (a quick reopen finds it where it was); after that, and at once
+        // without the setting, the next opening starts on Home. Files in the shelf do not decide the page.
+        homeResetTask?.cancel()
+        if coordinator.openLastTabByDefault {
+            homeResetTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(Self.rememberedTabLifetime))
+                guard !Task.isCancelled, let self, self.notchState == .closed else { return }
+                self.coordinator.currentView = .home
+            }
+        } else {
             coordinator.currentView = .home
         }
     }

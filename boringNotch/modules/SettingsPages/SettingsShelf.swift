@@ -33,9 +33,6 @@ struct Shelf: View {
                         AppModules.setEnabled(enabled, id: NotchViews.shelf.id)
                     }
                 ))
-                Defaults.Toggle(key: .openShelfByDefault) {
-                    Text("Open shelf by default if items are present")
-                }
                 Defaults.Toggle(key: .expandedDragDetection) {
                     Text("Expanded drag detection area")
                 }
