@@ -668,6 +668,9 @@ class MusicManager: ObservableObject {
     }
 
     func seek(to position: TimeInterval) {
+        // Show the new position at once; the controller's next report would otherwise leave the bar on the old one.
+        elapsedTime = position
+        timestampDate = Date()
         Task {
             await activeController?.seek(to: position)
         }

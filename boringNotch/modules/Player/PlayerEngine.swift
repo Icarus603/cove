@@ -216,11 +216,23 @@ final class PlayerEngine: ObservableObject {
         load(target, autoplay: true, resume: false)
     }
 
+    private var pendingSeeks = 0
+
     func seek(to seconds: TimeInterval, precise: Bool = true) {
         let target = max(0, duration > 0 ? min(seconds, duration) : seconds)
         time = target
         let tolerance: CMTime = precise ? .zero : CMTime(seconds: 0.5, preferredTimescale: 600)
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: tolerance, toleranceAfter: tolerance)
+        // The clock observer must not write the pre-seek position back while the seek is still in flight.
+        pendingSeeks += 1
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] finished in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.pendingSeeks = max(0, self.pendingSeeks - 1)
+                    if finished, self.pendingSeeks == 0 { self.time = self.player.currentTime().seconds.isFinite ? self.player.currentTime().seconds : target }
+                }
+            }
+        }
         if state == .playing || state == .paused {
             publishNowPlayingInfo(isPlaying: state == .playing)
         }
@@ -532,7 +544,7 @@ final class PlayerEngine: ObservableObject {
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] cmTime in
             guard let self else { return }
             MainActor.assumeIsolated {
-                guard self.state == .playing, !self.isScrubbing else { return }
+                guard self.state == .playing, !self.isScrubbing, self.pendingSeeks == 0 else { return }
                 let seconds = cmTime.seconds
                 guard seconds.isFinite else { return }
                 self.time = seconds
