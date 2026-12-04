@@ -204,7 +204,14 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
     }
 
     func seek(to time: Double) async {
-        Self.adapter("seek", String(time))
+        // Spotify and Music refuse a seek over MediaRemote (the adapter exits 1); their own scripting does it, once allowed.
+        let bundleID = playbackState.bundleIdentifier
+        if let app = MediaAutomation.scriptName(for: bundleID),
+           MediaAutomation.isGranted(bundleID) {
+            try? await AppleScriptHelper.executeVoid("tell application \"\(app)\" to set player position to \(time)")
+            return
+        }
+        Self.adapter("seek", String(Int(max(0, time) * 1_000_000))) // the adapter takes microseconds
     }
 
     func isActive() -> Bool {
