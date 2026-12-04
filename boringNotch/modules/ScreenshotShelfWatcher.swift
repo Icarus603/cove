@@ -2,9 +2,10 @@
 //  ScreenshotShelfWatcher.swift
 //  boringNotch
 //
-//  The screenshot takeover. While it is on, the system saves screenshots and screen recordings into Cove's own folder with the
-//  floating thumbnail off, and every file that lands there goes on the shelf as a temporary item: it never reaches the Desktop,
-//  and it is deleted when its item leaves the shelf. The system's own `location` and `show-thumbnail` are kept in Defaults and
+//  The screenshot takeover. While it is on, the system saves screenshots and screen recordings into Cove's own folder, and every
+//  file that lands there goes on the shelf as a temporary item: it never reaches the Desktop, and it is deleted when its item
+//  leaves the shelf. The floating thumbnail stays (it is switched on if it was off): a thumbnail dragged elsewhere goes there,
+//  and one left alone is saved into Cove's folder when it times out, so it ends up on the shelf. The system's own `location` and `show-thumbnail` are kept in Defaults and
 //  put back when the setting is turned off or Cove quits (and on the next launch, should Cove have died before that).
 //  Background: macOS cancels a thumbnail drag that is still running 3 s after the previous one ended (see CLAUDE.md).
 //
@@ -54,7 +55,7 @@ final class ScreenshotShelfWatcher {
         }
         Self.write("location-screenshot", folder.path as CFString)
         Self.write("location-screenrecording", folder.path as CFString)
-        Self.write("show-thumbnail", kCFBooleanFalse)
+        Self.write("show-thumbnail", kCFBooleanTrue)
 
         guard source == nil else { return }
         let fd = open(folder.path, O_EVTONLY)

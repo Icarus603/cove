@@ -53,7 +53,7 @@ struct Shelf: View {
                     Text("Send screenshots straight to the shelf")
                 }
                 .onChange(of: screenshotsToShelf) { ScreenshotShelfWatcher.shared.apply() }
-                Text("While Cove runs, screenshots and screen recordings skip the Desktop and the floating thumbnail. Removing one from the shelf deletes it.")
+                Text("While Cove runs, the floating thumbnail stays; one you leave alone goes to the shelf instead of the Desktop, and one you drag away goes where you drop it. Removing one from the shelf deletes it.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
