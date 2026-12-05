@@ -17,6 +17,7 @@ struct Media: View {
     @Default(.sneakPeekStyles) var sneakPeekStyles
 
     @Default(.enableLyrics) var enableLyrics
+    @ObservedObject private var spotify = SpotifyWebAPI.shared
 
     var body: some View {
         Form {
@@ -56,6 +57,28 @@ struct Media: View {
                 }
             }
             
+            Section {
+                HStack {
+                    Text(spotify.isConnected ? "Connected" : "Not connected")
+                        .foregroundStyle(spotify.isConnected ? Color.primary : Color.secondary)
+                    Spacer()
+                    if spotify.isConnected {
+                        Button("Disconnect") { spotify.disconnect() }
+                    } else {
+                        Button(spotify.isConnecting ? "Waiting for the browser…" : "Connect") {
+                            Task { await spotify.connect() }
+                        }
+                        .disabled(spotify.isConnecting)
+                    }
+                }
+            } header: {
+                Text("Spotify")
+            } footer: {
+                Text("Connecting lets the repeat button also pick single-track repeat for Spotify. Needs Spotify Premium; without it the button only switches repeat on and off.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section {
                 Toggle(
                     "Show music live activity",
