@@ -220,12 +220,25 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
     
     func toggleShuffle() async {
         // MRMediaRemoteSendCommandFunction(6, nil)
+        if playbackState.bundleIdentifier == "com.spotify.client" {   // Spotify ignores MediaRemote shuffle
+            let was = (try? await AppleScriptHelper.execute("tell application \"Spotify\" to return shuffling"))?.booleanValue ?? false
+            try? await AppleScriptHelper.executeVoid("tell application \"Spotify\" to set shuffling to \(was ? "false" : "true")")
+            playbackState.isShuffled = !was
+            return
+        }
         Self.adapter("shuffle", playbackState.isShuffled ? "1" : "3")
         playbackState.isShuffled.toggle()
     }
     
     func toggleRepeat() async {
         // MRMediaRemoteSendCommandFunction(7, nil)
+        if playbackState.bundleIdentifier == "com.spotify.client" {   // Spotify ignores MediaRemote repeat; its scripting only knows on/off
+            // Read, then set the opposite explicitly: Spotify updates `repeating` late, so reading back right after a toggle gives the old value
+            let was = (try? await AppleScriptHelper.execute("tell application \"Spotify\" to return repeating"))?.booleanValue ?? false
+            try? await AppleScriptHelper.executeVoid("tell application \"Spotify\" to set repeating to \(was ? "false" : "true")")
+            playbackState.repeatMode = was ? .off : .all
+            return
+        }
         let newRepeatMode = (playbackState.repeatMode == .off) ? 3 : (playbackState.repeatMode.rawValue - 1)
         playbackState.repeatMode = RepeatMode(rawValue: newRepeatMode) ?? .off
         Self.adapter("repeat", String(newRepeatMode))
@@ -377,6 +390,16 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
                 self.playbackState = cleared
             }
             return
+        }
+
+        if newPlaybackState.bundleIdentifier == "com.spotify.client",
+           NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == "com.spotify.client" }) {
+            // MediaRemote reports no repeat/shuffle for Spotify: read them from Spotify itself
+            let r = try? await AppleScriptHelper.execute("tell application \"Spotify\" to return {repeating, shuffling}")
+            if let r, r.numberOfItems >= 2 {
+                newPlaybackState.repeatMode = (r.atIndex(1)?.booleanValue ?? false) ? .all : .off
+                newPlaybackState.isShuffled = r.atIndex(2)?.booleanValue ?? false
+            }
         }
 
         self.playbackState = newPlaybackState
