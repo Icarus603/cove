@@ -7,6 +7,8 @@
 //  leaves the shelf. The floating thumbnail stays (it is switched on if it was off): a thumbnail dragged elsewhere goes there,
 //  and one left alone is saved into Cove's folder when it times out, so it ends up on the shelf. The system's own `location` and `show-thumbnail` are kept in Defaults and
 //  put back when the setting is turned off or Cove quits (and on the next launch, should Cove have died before that).
+//  At launch it also deletes the thumbnail's leftover temporary folders that macOS put into the Trash as "Recovered files"
+//  after a restart; nothing else in the Trash is touched.
 //  Background: macOS cancels a thumbnail drag that is still running 3 s after the previous one ended (see CLAUDE.md).
 //
 
@@ -20,12 +22,51 @@ final class ScreenshotShelfWatcher {
     private static let domain = "com.apple.screencapture" as CFString
     private var source: DispatchSourceFileSystemObject?
     private var pending: Task<Void, Never>?
+    private var sweptThisLaunch = false
 
     private init() {}
 
     /// Starts or stops the takeover to match the setting. Call at launch and whenever the setting changes.
     func apply() {
         if Defaults[.screenshotsToShelf] { start() } else { stop() }
+        if !sweptThisLaunch {
+            sweptThisLaunch = true
+            Task.detached(priority: .utility) {
+                Self.sweepRecoveredFiles()
+                // The system may still be filling the Trash when a login item starts; look once more a little later.
+                try? await Task.sleep(for: .seconds(90))
+                Self.sweepRecoveredFiles()
+            }
+        }
+    }
+
+    /// Deletes the thumbnail's leftover folders from every "Recovered files" folder in the Trash, and the folder itself
+    /// once it holds nothing else. Other recovered items stay.
+    nonisolated static func sweepRecoveredFiles() {
+        let fm = FileManager.default
+        let trash = fm.homeDirectoryForCurrentUser.appendingPathComponent(".Trash", isDirectory: true)
+        guard let folders = try? fm.contentsOfDirectory(atPath: trash.path) else {
+            Log.notice("screenshots: the Trash cannot be read, recovered leftovers left alone")
+            return
+        }
+        for name in folders where ScreenshotLocation.isRecoveredFolder(name: name) {
+            let folder = trash.appendingPathComponent(name, isDirectory: true)
+            guard let items = try? fm.contentsOfDirectory(atPath: folder.path) else { continue }
+            var removed = 0
+            for item in items where ScreenshotLocation.isThumbnailLeftover(name: item) {
+                do {
+                    try fm.removeItem(at: folder.appendingPathComponent(item))
+                    removed += 1
+                } catch {
+                    Log.error("screenshots: cannot delete \(name)/\(item): \(error.localizedDescription)")
+                }
+            }
+            if removed > 0 { Log.notice("screenshots: deleted \(removed) thumbnail leftovers from \(name)") }
+            if let rest = try? fm.contentsOfDirectory(atPath: folder.path),
+               ScreenshotLocation.isEmptyRecoveredFolder(contents: rest) {
+                try? fm.removeItem(at: folder)
+            }
+        }
     }
 
     /// Puts the system's settings back. Safe to call at any time.

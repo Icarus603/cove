@@ -27,4 +27,21 @@ enum ScreenshotLocation {
         guard let modified else { return false }
         return now.timeIntervalSince(modified) >= settleTime
     }
+
+    /// At start-up macOS moves temporary items nobody cleaned up into the Trash, in a folder named "Recovered files"
+    /// ("Recovered files 2", … when one is already there).
+    static func isRecoveredFolder(name: String) -> Bool {
+        name == "Recovered files" || name.hasPrefix("Recovered files ")
+    }
+
+    /// The floating thumbnail writes each capture into its own temporary folder first; a thumbnail dragged away often
+    /// leaves that folder behind, and it ends up in "Recovered files" after the next restart.
+    static func isThumbnailLeftover(name: String) -> Bool {
+        name.hasPrefix("NSIRD_screencaptureui_")
+    }
+
+    /// A "Recovered files" folder is removed once nothing but Finder's own files is left in it.
+    static func isEmptyRecoveredFolder(contents: [String]) -> Bool {
+        contents.allSatisfy { $0 == ".DS_Store" || $0 == ".localized" }
+    }
 }
