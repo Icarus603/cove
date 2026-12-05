@@ -611,6 +611,32 @@ final class AppState {
         }
         settleCoworkCards()
 
+        // 2a. A subagent that was killed (TaskStop, ESC, a crashed child) never
+        // sends SubagentStop, so it stays in `subagents` and pins the card to
+        // "working" after the turn is over. A live one keeps emitting tool
+        // hooks; one silent this long is gone. No tombstone is recorded, so a
+        // genuinely long tool call that resumes simply re-creates the row.
+        let staleSubagentTimeout: TimeInterval = 180
+        for (key, session) in sessions
+            where session.isClaude && !session.isRemote && !session.subagents.isEmpty {
+            let stale = session.subagents.filter {
+                $0.value.subsessionKind == nil
+                    && $0.value.status != .waitingApproval
+                    && $0.value.status != .waitingQuestion
+                    && -$0.value.lastActivity.timeIntervalSinceNow > staleSubagentTimeout
+            }.keys
+            guard !stale.isEmpty else { continue }
+            for id in stale { sessions[key]?.subagents.removeValue(forKey: id) }
+            if sessions[key]?.subagents.isEmpty == true,
+               sessions[key]?.status == .running,
+               sessions[key]?.currentTool == "Agent" {
+                let parentQuiet = -session.lastActivity.timeIntervalSinceNow > staleSubagentTimeout
+                sessions[key]?.status = parentQuiet ? .idle : .processing
+                sessions[key]?.currentTool = nil
+                sessions[key]?.toolDescription = nil
+            }
+        }
+
         // 2b. Some CLIs keep their parent process alive across requests, so a missed Stop hook
         // can leave the UI stuck in bare "thinking" forever after an interrupt. If we've had no
         // follow-up hook activity for a long time and there isn't even a live tool/description,
