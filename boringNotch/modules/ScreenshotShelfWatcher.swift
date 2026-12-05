@@ -7,8 +7,8 @@
 //  leaves the shelf. The floating thumbnail stays (it is switched on if it was off): a thumbnail dragged elsewhere goes there,
 //  and one left alone is saved into Cove's folder when it times out, so it ends up on the shelf. The system's own `location` and `show-thumbnail` are kept in Defaults and
 //  put back when the setting is turned off or Cove quits (and on the next launch, should Cove have died before that).
-//  At launch it also deletes the thumbnail's leftover temporary folders that macOS put into the Trash as "Recovered files"
-//  after a restart; nothing else in the Trash is touched.
+//  At launch it also deletes the leftover temporary folders that macOS put into the Trash as "Recovered files" after a restart
+//  (the thumbnail's, and any other app's that are empty); nothing else in the Trash is touched.
 //  Background: macOS cancels a thumbnail drag that is still running 3 s after the previous one ended (see CLAUDE.md).
 //
 
@@ -40,8 +40,8 @@ final class ScreenshotShelfWatcher {
         }
     }
 
-    /// Deletes the thumbnail's leftover folders from every "Recovered files" folder in the Trash, and the folder itself
-    /// once it holds nothing else. Other recovered items stay.
+    /// Deletes the thumbnail's leftover folders, and any other app's temporary folder left empty, from every "Recovered files"
+    /// folder in the Trash, and the folder itself once it holds nothing else. Recovered items that hold files stay.
     nonisolated static func sweepRecoveredFiles() {
         let fm = FileManager.default
         let trash = fm.homeDirectoryForCurrentUser.appendingPathComponent(".Trash", isDirectory: true)
@@ -53,15 +53,20 @@ final class ScreenshotShelfWatcher {
             let folder = trash.appendingPathComponent(name, isDirectory: true)
             guard let items = try? fm.contentsOfDirectory(atPath: folder.path) else { continue }
             var removed = 0
-            for item in items where ScreenshotLocation.isThumbnailLeftover(name: item) {
+            for item in items {
+                let url = folder.appendingPathComponent(item)
+                let isLeftover = ScreenshotLocation.isThumbnailLeftover(name: item)
+                    || ScreenshotLocation.isEmptyTemporaryLeftover(
+                        name: item, contents: (try? fm.contentsOfDirectory(atPath: url.path)) ?? ["?"])
+                guard isLeftover else { continue }
                 do {
-                    try fm.removeItem(at: folder.appendingPathComponent(item))
+                    try fm.removeItem(at: url)
                     removed += 1
                 } catch {
                     Log.error("screenshots: cannot delete \(name)/\(item): \(error.localizedDescription)")
                 }
             }
-            if removed > 0 { Log.notice("screenshots: deleted \(removed) thumbnail leftovers from \(name)") }
+            if removed > 0 { Log.notice("screenshots: deleted \(removed) temporary leftovers from \(name)") }
             if let rest = try? fm.contentsOfDirectory(atPath: folder.path),
                ScreenshotLocation.isEmptyRecoveredFolder(contents: rest) {
                 try? fm.removeItem(at: folder)

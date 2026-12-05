@@ -40,6 +40,12 @@ enum ScreenshotLocation {
         name.hasPrefix("NSIRD_screencaptureui_")
     }
 
+    /// Any app's temporary folder (`NSIRD_<app>_XXXXXX`, e.g. xcodebuild or swift-test) left with nothing in it is a leftover too;
+    /// one that still holds files is kept.
+    static func isEmptyTemporaryLeftover(name: String, contents: [String]) -> Bool {
+        name.hasPrefix("NSIRD_") && isEmptyRecoveredFolder(contents: contents)
+    }
+
     /// A "Recovered files" folder is removed once nothing but Finder's own files is left in it.
     static func isEmptyRecoveredFolder(contents: [String]) -> Bool {
         contents.allSatisfy { $0 == ".DS_Store" || $0 == ".localized" }

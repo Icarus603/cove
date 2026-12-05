@@ -26,6 +26,10 @@ check("another app's temporary folder is not", !ScreenshotLocation.isThumbnailLe
 check("a screenshot itself is not", !ScreenshotLocation.isThumbnailLeftover(name: "Screenshot 2026-12-03 at 10.00.00.png"))
 check("a folder with only .DS_Store is empty", ScreenshotLocation.isEmptyRecoveredFolder(contents: [".DS_Store"]))
 check("a folder with other files is not", !ScreenshotLocation.isEmptyRecoveredFolder(contents: [".DS_Store", "Untitled.rtf"]))
+check("an empty xcodebuild temporary folder is a leftover", ScreenshotLocation.isEmptyTemporaryLeftover(name: "NSIRD_xcodebuild_a6AzKp", contents: []))
+check("one with only .DS_Store is too", ScreenshotLocation.isEmptyTemporaryLeftover(name: "NSIRD_swift-test_a6AzKp", contents: [".DS_Store"]))
+check("a temporary folder that holds files is not", !ScreenshotLocation.isEmptyTemporaryLeftover(name: "NSIRD_Pages_a6AzKp", contents: ["Draft.pages"]))
+check("an empty folder of the user's is not", !ScreenshotLocation.isEmptyTemporaryLeftover(name: "Notes", contents: []))
 
 if failures > 0 { print("\(failures) failed"); exit(1) }
 print("all passed")
