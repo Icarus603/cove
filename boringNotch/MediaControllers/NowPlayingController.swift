@@ -242,9 +242,10 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
     private var spotifyWebCheckedAt = Date.distantPast
     private var spotifyWebInFlight = false
     private var spotifyScriptRepeat: Bool?
+    private var spotifyWebWanted = false
 
-    /// Scripting is local (about 15 ms), so it is read every tick and shuffle and repeat on/off follow Spotify at once. It cannot tell
-    /// single-track repeat from off, so the Web API (a network round trip) is asked on its own, never holding the ticks back.
+    /// Scripting is local (about 15 ms), so it is read every tick and shuffle follows Spotify at once. It cannot tell the repeat modes
+    /// apart, so the Web API (a network round trip) is asked on its own, never holding the ticks back.
     private func syncSpotifyModes() async {
         guard Date() >= spotifyRepeatHoldUntil else { return }
         let r = try? await AppleScriptHelper.execute("tell application \"Spotify\" to return {repeating, shuffling}")
@@ -253,21 +254,22 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
         let connected = await SpotifyWebAPI.shared.isConnected
         var state = playbackState
         if let shuffled = r?.atIndex(2)?.booleanValue { state.isShuffled = shuffled }
-        var askWeb = false
         if let scriptRepeat {
-            if scriptRepeat { state.repeatMode = .all }
-            else if spotifyScriptRepeat == true {
-                // All just went off in Spotify: its cycle goes all, one, off, so show one until the Web API confirms
-                state.repeatMode = connected ? .one : .off
-            } else if !connected { state.repeatMode = .off }
-            if connected, scriptRepeat != spotifyScriptRepeat { askWeb = true }
+            // Scripting says "repeating" for both all and single-track, so once connected it only tells that something changed;
+            // the mode itself comes from the Web API alone (mixing the two made the icon flip back and forth)
+            if connected {
+                if scriptRepeat != spotifyScriptRepeat { spotifyWebWanted = true }
+            } else {
+                state.repeatMode = scriptRepeat ? .all : .off
+            }
             spotifyScriptRepeat = scriptRepeat
         }
         if state.repeatMode != playbackState.repeatMode || state.isShuffled != playbackState.isShuffled {
             playbackState.repeatMode = state.repeatMode
             playbackState.isShuffled = state.isShuffled
         }
-        if connected, !spotifyWebInFlight, askWeb || Date().timeIntervalSince(spotifyWebCheckedAt) >= 1 {
+        if connected, !spotifyWebInFlight, spotifyWebWanted || Date().timeIntervalSince(spotifyWebCheckedAt) >= 1 {
+            spotifyWebWanted = false
             spotifyWebInFlight = true
             spotifyWebCheckedAt = Date()
             Task {
