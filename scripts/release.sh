@@ -33,7 +33,7 @@ git commit -q -m "Cove $VERSION
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 
 # 3. Build, sign and pack, then the update feed.
-pkill -9 -x Cove 2>/dev/null || true
+scripts/stop-cove.sh   # the app and its children: a bare pkill of the app left its media adapter running
 scripts/package.sh
 scripts/make-appcast.sh "$VERSION"
 
