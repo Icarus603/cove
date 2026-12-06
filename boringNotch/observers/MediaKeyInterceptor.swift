@@ -27,6 +27,9 @@ final class MediaKeyInterceptor {
     
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+    /// The tap runs on a thread of its own: on the main run loop a busy moment made macOS time the tap out, let that key through to
+    /// the system HUD and switch the tap off.
+    private var tapRunLoop: CFRunLoop?
     private let step: Float = 1.0 / 16.0
     private var audioPlayer: AVAudioPlayer?
     
@@ -44,7 +47,7 @@ final class MediaKeyInterceptor {
     
     // MARK: - Event Tap
     
-    func start(promptIfNeeded: Bool = false) async {
+    @MainActor func start(promptIfNeeded: Bool = false) async {
         guard eventTap == nil else { return }
         
         // Ensure HUD replacement is enabled
@@ -64,36 +67,64 @@ final class MediaKeyInterceptor {
             }
         }
         
+        // Launch and the accessibility observer can both call this; whichever comes second finds the tap made while it waited.
+        guard eventTap == nil else { return }
+
         let mask = CGEventMask(1 << kSystemDefinedEventType.rawValue)
         eventTap = CGEvent.tapCreate(
             tap: .cghidEventTap,
             place: .headInsertEventTap,
             options: .defaultTap,
             eventsOfInterest: mask,
-            callback: { _, _, cgEvent, userInfo in
+            callback: { _, type, cgEvent, userInfo in
                 guard let userInfo else { return Unmanaged.passRetained(cgEvent) }
                 let interceptor = Unmanaged<MediaKeyInterceptor>.fromOpaque(userInfo).takeUnretainedValue()
+                // macOS switches a tap off when it answers too slowly or on some user input, and says so with these. Left off, every
+                // later key would reach the system HUD until Cove restarts.
+                if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                    interceptor.reenableTap(after: type)
+                    return Unmanaged.passUnretained(cgEvent)
+                }
                 return interceptor.handleEvent(cgEvent)
             },
             userInfo: UnsafeMutableRawPointer(Unmanaged.passUnretained(self).toOpaque())
         )
         
-        if let eventTap {
-            runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, eventTap, 0)
-            if let runLoopSource {
-                CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        if let eventTap, let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, eventTap, 0) {
+            runLoopSource = source
+            let ready = DispatchSemaphore(value: 0)
+            var loop: CFRunLoop?
+            let thread = Thread {
+                loop = CFRunLoopGetCurrent()
+                CFRunLoopAddSource(loop, source, .commonModes)
+                CGEvent.tapEnable(tap: eventTap, enable: true)
+                ready.signal()
+                CFRunLoopRun()   // until stop() removes the source and stops the loop
             }
-            CGEvent.tapEnable(tap: eventTap, enable: true)
+            thread.name = "Cove media keys"
+            thread.qualityOfService = .userInteractive
+            thread.start()
+            ready.wait()
+            tapRunLoop = loop
         }
+    }
+
+    private func reenableTap(after type: CGEventType) {
+        guard let eventTap else { return }
+        CGEvent.tapEnable(tap: eventTap, enable: true)
+        Log.notice("[MediaKeyInterceptor] tap was switched off (\(type == .tapDisabledByTimeout ? "timeout" : "user input")); switched back on")
     }
     
     func stop() {
         if let eventTap {
             CGEvent.tapEnable(tap: eventTap, enable: false)
+            CFMachPortInvalidate(eventTap)
         }
-        if let runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        if let tapRunLoop {
+            if let runLoopSource { CFRunLoopRemoveSource(tapRunLoop, runLoopSource, .commonModes) }
+            CFRunLoopStop(tapRunLoop)
         }
+        tapRunLoop = nil
         runLoopSource = nil
         eventTap = nil
     }
