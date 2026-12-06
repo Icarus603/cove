@@ -119,7 +119,8 @@ final class SessionDiscoveryCoordinator {
     /// A scan walks every process on the machine for every agent; while an agent writes its transcript the file watcher asks for
     /// one every couple of seconds, back to back. Scans start at least this far apart. The last request is never dropped: it
     /// is held and runs when the gap is over, so the final state of a session is still seen, only a moment later.
-    var minimumScanInterval: TimeInterval = 3
+    /// Each scan costs about a tenth of a second of CPU, so 6 s keeps an agent at work from holding Cove near 5 % of a core.
+    var minimumScanInterval: TimeInterval = 6
     private var lastScanStart: Date?
     private var deferredScan: Task<Void, Never>?
 

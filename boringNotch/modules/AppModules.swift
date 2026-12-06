@@ -126,6 +126,8 @@ enum AppModules {
     // One view model exists per screen but the registry is shared, so modules
     // go live when the first notch opens and pause when the last one closes.
     private static var openNotchCount = 0
+    /// True while the notch is open on any screen.
+    static var isNotchOpen: Bool { openNotchCount > 0 }
 
     static func notchOpened() {
         openNotchCount += 1

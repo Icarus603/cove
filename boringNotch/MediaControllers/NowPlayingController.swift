@@ -228,12 +228,17 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
     /// made inside Spotify itself would never reach the notch otherwise. A press of ours is not overwritten for a moment.
     private func startSpotifyPollerIfNeeded() {
         guard spotifyPoller == nil else { return }
+        // Shuffle and repeat are only shown in the open notch, so Spotify is read only then: a script every 250 ms while the
+        // notch is closed kept Cove at several percent of a core for as long as Spotify played. Within a second of opening
+        // the notch the modes are read again.
         spotifyPoller = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(250))
+                let open = await AppModules.isNotchOpen
+                try? await Task.sleep(for: .milliseconds(open ? 250 : 1000))
                 guard let self else { return }
-                guard self.playbackState.bundleIdentifier == "com.spotify.client",
-                      NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == "com.spotify.client" }) else { continue }
+                guard await AppModules.isNotchOpen,
+                      self.playbackState.bundleIdentifier == "com.spotify.client",
+                      !NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client").isEmpty else { continue }
                 await self.syncSpotifyModes()
             }
         }
