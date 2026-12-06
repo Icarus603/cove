@@ -156,23 +156,46 @@ public enum ClaudeUsageScanner {
         guard let lastNewline = data.lastIndex(of: UInt8(ascii: "\n")) else { return }
         let consumable = data[data.startIndex...lastNewline]
         entry.consumedBytes += UInt64(consumable.count)
-        guard let text = String(data: consumable, encoding: .utf8) else { return }
 
-        for line in text.split(separator: "\n") {
-            guard let parsed = parseAssistantUsage(String(line)),
-                  !entry.seenIds.contains(parsed.messageId) else { continue }
-            entry.seenIds.insert(parsed.messageId)
-            entry.entries.append(.init(timestamp: parsed.timestamp, usage: parsed.usage))
+        // Lines are found and pre-filtered on the raw bytes (memchr, memmem). A day's transcripts run to hundreds of MB,
+        // mostly tool output and pasted images; turning all of it into a String and searching that cost seconds of CPU at
+        // every launch. Only lines naming both "assistant" and "usage" are decoded.
+        consumable.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            guard let base = raw.baseAddress else { return }
+            var offset = 0
+            while offset < raw.count {
+                let start = base + offset
+                let remaining = raw.count - offset
+                let length = memchr(start, Int32(UInt8(ascii: "\n")), remaining).map { $0 - UnsafeMutableRawPointer(mutating: start) } ?? remaining
+                offset += length + 1
+                guard length > 0,
+                      contains(start, length, assistantMarker), contains(start, length, usageMarker),
+                      let parsed = parseAssistantUsage(Data(bytes: start, count: length)),
+                      !entry.seenIds.contains(parsed.messageId) else { continue }
+                entry.seenIds.insert(parsed.messageId)
+                entry.entries.append(.init(timestamp: parsed.timestamp, usage: parsed.usage))
+            }
         }
+    }
+
+    private static let assistantMarker = Array("\"assistant\"".utf8)
+    private static let usageMarker = Array("\"usage\"".utf8)
+
+    private static func contains(_ bytes: UnsafeRawPointer, _ length: Int, _ marker: [UInt8]) -> Bool {
+        marker.withUnsafeBytes { memmem(bytes, length, $0.baseAddress, marker.count) != nil }
     }
 
     /// Parse one transcript line into (timestamp, message id, usage) — nil for
     /// non-assistant lines and lines without usage.
     static func parseAssistantUsage(_ line: String) -> (timestamp: Date, messageId: String, usage: ClaudeUsageTotals)? {
         // Cheap pre-filter before full JSON decoding: assistant lines only.
-        guard line.contains("\"assistant\""), line.contains("\"usage\"") else { return nil }
-        guard let data = line.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        guard line.contains("\"assistant\""), line.contains("\"usage\""), let data = line.data(using: .utf8) else { return nil }
+        return parseAssistantUsage(data)
+    }
+
+    /// The same, from the line's bytes, already pre-filtered.
+    static func parseAssistantUsage(_ data: Data) -> (timestamp: Date, messageId: String, usage: ClaudeUsageTotals)? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               obj["type"] as? String == "assistant",
               let timestampRaw = obj["timestamp"] as? String,
               let timestamp = parseISO8601(timestampRaw),
