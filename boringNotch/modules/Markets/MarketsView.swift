@@ -55,7 +55,7 @@ struct MarketsView: View {
                     HStack(spacing: 4) {
                         Image(systemName: hideBalance ? "eye.slash" : "wallet.bifold").font(.caption2)
                         Text(hideBalance ? "••••••" : "≈ \(MarketsFormat.money(portfolio.total)) USDT")
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .font(.notchNumber(size: 11, weight: .medium))
                             .privacySensitive()
                     }
                     .foregroundStyle(.secondary)
@@ -110,17 +110,17 @@ private struct MarketCard: View {
                 if !parts.quote.isEmpty { Text("/" + parts.quote).font(.system(size: 9)).foregroundStyle(.secondary) }
             }
             Text(ticker.map { MarketsFormat.price($0.price) } ?? "—")
-                .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                .font(.notchNumber(size: 15, weight: .semibold))
                 .lineLimit(1).minimumScaleFactor(0.7)
             Text(ticker == nil ? "" : MarketsFormat.percent(change))
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .font(.notchNumber(size: 11, weight: .medium))
                 .foregroundStyle(tint)
             Sparkline(values: line, tint: tint)
                 .frame(height: 26)
         }
         .padding(8)
         .frame(width: 140, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.07)))
+        .notchCard()
         .accessibilityElement(children: .combine)
     }
 }

@@ -6,6 +6,7 @@
 //  quick glances); each is compared with the one before for the rates, and the last minute is kept for the small charts.
 //
 
+import AppKit
 import Foundation
 
 @MainActor
@@ -17,12 +18,27 @@ final class SystemStore: ObservableObject {
         var memory: MemoryUsage?
         var gpu: Double?
         var gpuMemory: UInt64?
+        var gpuRenderer: Double?
+        var gpuTiler: Double?
         var power: PowerReading?
         var diskTotal: UInt64?
         var diskAvailable: UInt64?
         var diskReadRate = 0.0, diskWriteRate = 0.0
         var downRate = 0.0, upRate = 0.0
         var thermal = ProcessInfo.ThermalState.nominal
+        var loadAverage: Double?
+        var wifiSignal: Int?
+        var wifiRate: Double?
+        var busiest: [BusyProcess] = []
+    }
+
+    /// One of the processes using the most CPU: what to call it, and the icon of the app it belongs to.
+    struct BusyProcess: Equatable, Identifiable {
+        let pid: Int32
+        let name: String
+        let percent: Double
+        let appPath: String?
+        var id: Int32 { pid }
     }
 
     static let historyLength = 60
@@ -64,6 +80,11 @@ final class SystemStore: ObservableObject {
         }
         next.gpu = raw.gpuUtilization
         next.gpuMemory = raw.gpuMemory
+        next.gpuRenderer = raw.gpuRenderer
+        next.gpuTiler = raw.gpuTiler
+        next.loadAverage = raw.loadAverage
+        next.wifiSignal = raw.wifiSignal
+        next.wifiRate = raw.wifiRate
         next.power = raw.power
         next.diskTotal = raw.diskTotal
         next.diskAvailable = raw.diskAvailable
@@ -80,6 +101,8 @@ final class SystemStore: ObservableObject {
             }
             next.downRate = RateMath.perSecond(down, over: seconds)
             next.upRate = RateMath.perSecond(up, over: seconds)
+            next.busiest = ProcessMath.busiest(previous: before.processes, current: raw.processes, seconds: seconds, count: 3)
+                .map { Self.describe(pid: $0.pid, percent: $0.percent) }
             cpuHistory = Self.appended(cpuHistory, next.cpu?.total)
             gpuHistory = Self.appended(gpuHistory, next.gpu)
             powerHistory = Self.appended(powerHistory, next.power?.systemWatts)
@@ -87,6 +110,21 @@ final class SystemStore: ObservableObject {
         }
         previous = raw
         if next != snapshot { snapshot = next }
+    }
+
+    /// A process's name and app. An app shows under its own name; a helper or tool under its process name, with the icon of the app
+    /// bundle it lives in (a browser's renderer shows the browser's icon).
+    private static func describe(pid: Int32, percent: Double) -> BusyProcess {
+        if let app = NSRunningApplication(processIdentifier: pid), let name = app.localizedName {
+            return BusyProcess(pid: pid, name: name, percent: percent, appPath: app.bundleURL?.path)
+        }
+        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        let path = proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 ? String(cString: buffer) : ""
+        var nameBuffer = [CChar](repeating: 0, count: 256)
+        proc_name(pid, &nameBuffer, UInt32(nameBuffer.count))
+        let name = String(cString: nameBuffer)
+        let app = path.range(of: ".app/").map { String(path[..<$0.lowerBound]) + ".app" }
+        return BusyProcess(pid: pid, name: name.isEmpty ? (path as NSString).lastPathComponent : name, percent: percent, appPath: app)
     }
 
     private static func appended(_ history: [Double], _ value: Double?) -> [Double] {

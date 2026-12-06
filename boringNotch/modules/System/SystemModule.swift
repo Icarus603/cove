@@ -19,6 +19,9 @@ final class SystemModule: NotchModule {
 
     func makeExpandedView() -> AnyView { AnyView(SystemView()) }
 
+    /// Two rows of three cards, fixed: the notch keeps one height on this tab whatever the readings are.
+    var preferredContentSize: CGSize? { CGSize(width: 640, height: SystemView.contentHeight) }
+
     private var deactivateGraceTask: Task<Void, Never>?
 
     /// Readings run while the tab is showing, with a brief grace period across quick close/reopen glances.

@@ -41,7 +41,7 @@ enum NetworkSummary {
         case .addressResidential: type = String(localized: "Residential / ISP")
         default: type = dash
         }
-        let network = [profile?.asn, profile?.organization].compactMap { $0 }.joined(separator: " · ")
+        let network = [profile?.asn, profile?.organization.map(NetCheckFormat.shortOrganization)].compactMap { $0 }.joined(separator: " · ")
         let city = snapshot.geo.compactMap(\.city).first
         let exit = SummaryCard(id: "exit", title: String(localized: "Exit IP"), symbol: "mappin.and.ellipse", category: .address, rows: [
             SummaryRow(id: "region", label: String(localized: "Region"), value: region, status: status(.region)),
@@ -187,6 +187,8 @@ struct StatusPill: View {
     var size: CGFloat = 10
     /// On the notch's black, the user's accent can be a dark colour that vanishes, so a note (not a pass or a problem) is plain white.
     var onBlack = false
+    /// A value with no status still sits in a pill, a grey one, so every row of a card ends the same way.
+    var neutralPill = false
 
     private func tint(_ status: CheckStatus) -> Color {
         onBlack && status == .info ? Color.white.opacity(0.9) : NetworkText.color(status)
@@ -200,6 +202,13 @@ struct StatusPill: View {
                 .padding(.horizontal, size * 0.7).padding(.vertical, size * 0.2)
                 .background(Capsule().fill(tint(status).opacity(onBlack && status == .info ? 0.18 : 0.2)))
                 .foregroundStyle(tint(status))
+        } else if neutralPill {
+            Text(value)
+                .font(.system(size: size, weight: .semibold))
+                .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.8)
+                .padding(.horizontal, size * 0.7).padding(.vertical, size * 0.2)
+                .background(Capsule().fill(Color.white.opacity(0.1)))
+                .foregroundStyle(Color.white.opacity(status == .unavailable ? 0.55 : 0.85))
         } else {
             Text(value)
                 .font(.system(size: size, weight: .medium))
@@ -240,16 +249,20 @@ struct SummaryCardView: View {
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
                 }
             }
-            ForEach(isNotch ? Array(card.rows.prefix(3)) : card.rows) { row in
-                HStack(spacing: 6) {
-                    Text(verbatim: row.label)
-                        .font(.system(size: size))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    StatusPill(value: row.value, status: row.status, size: size, onBlack: isNotch)
+            // In the notch the rows sit closer to each other than to the title, so the title reads as the card's heading
+            // (8 + 2 × 3 is the 3 × 5 it replaces, minus one: the card keeps its height).
+            VStack(alignment: .leading, spacing: isNotch ? 3 : 8) {
+                ForEach(isNotch ? Array(card.rows.prefix(3)) : card.rows) { row in
+                    HStack(spacing: 6) {
+                        Text(verbatim: row.label)
+                            .font(.system(size: size))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        StatusPill(value: row.value, status: row.status, size: size, onBlack: isNotch, neutralPill: isNotch)
+                    }
+                    .frame(height: isNotch ? 17 : 24)
                 }
-                .frame(height: isNotch ? 17 : 24)
             }
             if isNotch { Spacer(minLength: 0) }
         }

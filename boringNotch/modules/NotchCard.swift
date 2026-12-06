@@ -1,0 +1,38 @@
+//
+//  NotchCard.swift
+//  boringNotch
+//
+//  The one look for the cards in the open notch (Markets, System, Network, the Player's picture) and for the numbers on them.
+//
+
+import SwiftUI
+
+/// A card's face: the faint fill, and a hairline that is brightest along the top edge, so the card sits slightly raised
+/// like a macOS widget.
+struct NotchCardBackground: View {
+    var cornerRadius: CGFloat = 10
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        shape.fill(Color.white.opacity(0.07))
+            .overlay(
+                shape.strokeBorder(
+                    LinearGradient(colors: [Color.white.opacity(0.14), Color.white.opacity(0.03)], startPoint: .top, endPoint: .bottom),
+                    lineWidth: 0.5
+                )
+            )
+    }
+}
+
+extension View {
+    func notchCard(cornerRadius: CGFloat = 10) -> some View {
+        background(NotchCardBackground(cornerRadius: cornerRadius))
+    }
+}
+
+extension Font {
+    /// Figures on a card: the system face with digits of equal width, so a changing number keeps still.
+    static func notchNumber(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        .system(size: size, weight: weight).monospacedDigit()
+    }
+}

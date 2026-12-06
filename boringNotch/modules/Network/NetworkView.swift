@@ -88,7 +88,7 @@ struct NetworkView: View {
         } else if let snapshot = store.snapshot {
             if let ip = snapshot.ip {
                 let place = snapshot.geo.first(where: { $0.countryCode != nil })
-                Text(show(ip)).font(.system(size: 11, weight: .semibold, design: .monospaced))
+                Text(show(ip)).font(.notchNumber(size: 11, weight: .semibold))
                 if let country = snapshot.countryCode {
                     Text([NetCheckFormat.flag(country), place?.city, NetworkText.country(country)]
                         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
@@ -131,7 +131,7 @@ struct NetworkView: View {
             ForEach(all) { card in
                 SummaryCardView(card: card, style: .notch)
                     .frame(height: NetworkStore.cardHeight)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.07)))
+                    .notchCard()
             }
         }
     }

@@ -79,6 +79,9 @@ struct PowerReading: Equatable {
     var onAdapter: Bool
     var adapterWatts: Int?
     var minutesRemaining: Int?
+    /// What the battery holds now against what it held new, as System Settings shows Maximum Capacity; and its charge cycles.
+    var healthPercent: Int? = nil
+    var cycleCount: Int? = nil
 }
 
 enum PowerMath {
@@ -98,10 +101,34 @@ enum PowerMath {
             watts = Double(volts) * Double(-milliamps) / 1_000_000
         }
         let remaining = int(d["TimeRemaining"])
+        // The capacities sit in BatteryData on Apple silicon, at the top level on older Macs.
+        let data = d["BatteryData"] as? [String: Any] ?? [:]
+        let design = int(data["DesignCapacity"]) ?? int(d["DesignCapacity"])
+        let nominal = int(data["NominalChargeCapacity"]) ?? int(d["NominalChargeCapacity"]) ?? int(d["AppleRawMaxCapacity"])
+        let health = design.flatMap { design in nominal.map { design > 0 ? Int((Double($0) / Double(design) * 100).rounded()) : 0 } }
         return PowerReading(systemWatts: watts, batteryPercent: int(d["CurrentCapacity"]),
                             isCharging: (d["IsCharging"] as? NSNumber)?.boolValue ?? false, onAdapter: onAdapter,
                             adapterWatts: int((d["AdapterDetails"] as? [String: Any])?["Watts"]),
-                            minutesRemaining: remaining.flatMap { (1..<65535).contains($0) ? $0 : nil })
+                            minutesRemaining: remaining.flatMap { (1..<65535).contains($0) ? $0 : nil },
+                            healthPercent: health.flatMap { $0 > 0 ? min($0, 100) : nil }, cycleCount: int(d["CycleCount"]))
+    }
+}
+
+// MARK: Processes
+
+enum ProcessMath {
+    /// The processes that used the most CPU between two readings of every process's CPU time (nanoseconds), busiest first, in
+    /// Activity Monitor's terms: 100 is one core kept busy. A process that is new, or whose time went backwards (a reused pid), is left out.
+    static func busiest(previous: [Int32: UInt64], current: [Int32: UInt64], seconds: Double, count: Int) -> [(pid: Int32, percent: Double)] {
+        guard seconds > 0 else { return [] }
+        return current.compactMap { pid, now -> (pid: Int32, percent: Double)? in
+            guard let was = previous[pid], now >= was else { return nil }
+            return (pid, Double(now - was) / 1e9 / seconds * 100)
+        }
+        .filter { $0.percent > 0 }
+        .sorted { $0.percent != $1.percent ? $0.percent > $1.percent : $0.pid < $1.pid }
+        .prefix(count)
+        .map { $0 }
     }
 }
 
@@ -134,6 +161,13 @@ enum SystemFormat {
     /// Transfer speed in powers of 1000, as network speeds are quoted.
     static func rate(_ bytesPerSecond: Double) -> String {
         bytes(UInt64(max(bytesPerSecond, 0)), binary: false) + "/s"
+    }
+
+    /// `17.6 GB` → (`17.6`, `GB`), `14%` → (`14`, `%`), `2.1 MB/s` → (`2.1`, `MB/s`): the figure and its unit, to set in two sizes.
+    static func split(_ text: String) -> (number: String, unit: String) {
+        guard let last = text.lastIndex(where: \.isNumber) else { return (text, "") }
+        let cut = text.index(after: last)
+        return (String(text[..<cut]), text[cut...].trimmingCharacters(in: .whitespaces))
     }
 
     static func percent(_ fraction: Double) -> String { String(format: "%.0f%%", min(max(fraction, 0), 1) * 100) }

@@ -158,9 +158,9 @@ struct MarketDetailView: View {
                 if !parts.quote.isEmpty { Text("/" + parts.quote).font(.system(size: 10)).foregroundStyle(.secondary) }
             }
             if let ticker {
-                Text(MarketsFormat.price(ticker.price)).font(.system(size: 14, weight: .semibold, design: .monospaced))
+                Text(MarketsFormat.price(ticker.price)).font(.notchNumber(size: 14, weight: .semibold))
                 Text(MarketsFormat.percent(ticker.changePercent))
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .font(.notchNumber(size: 11, weight: .medium))
                     .foregroundStyle(ticker.changePercent == 0 ? Color.gray : (ticker.changePercent > 0 ? up : down))
             }
             Spacer()
@@ -286,7 +286,7 @@ struct MarketDetailView: View {
             Text(title).font(.system(size: 10)).foregroundStyle(.secondary)
             Spacer(minLength: 4)
             Text(value ?? "—")
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .font(.notchNumber(size: 10, weight: .medium))
                 .foregroundStyle(tint ?? .primary)
                 .lineLimit(1).minimumScaleFactor(0.7)
         }

@@ -206,7 +206,7 @@ private struct DeviceRow: View {
                 .frame(width: 56, height: 4)
             }
             Text("\(percent)%")
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .font(.notchNumber(size: 11, weight: .medium))
                 .foregroundStyle(percent <= 20 ? Color.red : Color.white.opacity(0.85))
         }
     }

@@ -43,6 +43,13 @@ struct TabKeyTests {
         #expect(resolve(29, "0", .command, home) == .passThrough)
     }
 
+    @Test func commandZeroSelectsTheTenthTab() {
+        let ten = NotchKeyContext(tabCount: 10, currentTabIndex: 0)
+        #expect(resolve(25, "9", .command, ten) == .perform(.selectTab(8)))
+        #expect(resolve(29, "0", .command, ten) == .perform(.selectTab(9)))
+        #expect(resolve(29, "0", .command, NotchKeyContext(tabCount: 9, currentTabIndex: 0)) == .passThrough)
+    }
+
     @Test func digitWithoutCommandIsNotHandled() {
         #expect(resolve(18, "1", [], home) == .passThrough)
         #expect(resolve(18, "1", [.command, .shift], home) == .passThrough)

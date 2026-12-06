@@ -506,6 +506,16 @@ private struct FakeFetcher: NetCheckFetching {
         #expect(NetCheckFormat.maskedAddress("garbage") == "garbage")
     }
 
+    @Test func organizationsLoseTheirLegalForm() {
+        #expect(NetCheckFormat.shortOrganization("Chunghwa Telecom Co., Ltd.") == "Chunghwa Telecom")
+        #expect(NetCheckFormat.shortOrganization("Amazon.com, Inc.") == "Amazon.com")
+        #expect(NetCheckFormat.shortOrganization("Cloudflare, Inc.") == "Cloudflare")
+        #expect(NetCheckFormat.shortOrganization("Hetzner Online GmbH") == "Hetzner Online")
+        #expect(NetCheckFormat.shortOrganization("Google LLC") == "Google")
+        #expect(NetCheckFormat.shortOrganization("Comcast Cable Communications") == "Comcast Cable Communications")
+        #expect(NetCheckFormat.shortOrganization("Ltd") == "Ltd")
+    }
+
     @Test func flagsComeFromCountryCodes() {
         #expect(NetCheckFormat.flag("TW") == "🇹🇼")
         #expect(NetCheckFormat.flag("us") == "🇺🇸")

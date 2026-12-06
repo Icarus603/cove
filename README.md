@@ -67,7 +67,7 @@ Set the two global shortcuts in **Settings → Shortcuts**. Everything else work
 | Anywhere | **⌘⇧I** (changeable) | Open the notch and keep it open; press again to close |
 | Anywhere | Quick Note (you pick the keys) | Open Notes with a new note, ready to type |
 | Open notch | **Esc** | Close the notch |
-| Open notch | **⌘1** – **⌘9** | Jump to the 1st – 9th tab |
+| Open notch | **⌘1** – **⌘9**, **⌘0** | Jump to the 1st – 9th tab; ⌘0 is the 10th |
 | Open notch | **⌘[** and **⌘]** | Previous and next tab |
 | Player tab | **Space** | Play or pause |
 | Player tab | **←** and **→** | Back or forward 5 seconds |

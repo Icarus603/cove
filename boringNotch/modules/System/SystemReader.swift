@@ -7,6 +7,7 @@
 //  two; the store takes one a second while the System tab is showing.
 //
 
+import CoreWLAN
 import Darwin
 import Foundation
 import IOKit
@@ -22,12 +23,18 @@ struct RawSample: Sendable {
     var pressureLevel: Int
     var gpuUtilization: Double?
     var gpuMemory: UInt64?
+    var gpuRenderer: Double?
+    var gpuTiler: Double?
     var power: PowerReading?
     var diskTotal: UInt64?
     var diskAvailable: UInt64?
     var diskRead: UInt64
     var diskWritten: UInt64
     var net: [String: NetCounters]
+    var loadAverage: Double?
+    var wifiSignal: Int?
+    var wifiRate: Double?
+    var processes: [Int32: UInt64] = [:]
 }
 
 enum SystemReader {
@@ -35,10 +42,13 @@ enum SystemReader {
         let gpu = gpuLoad()
         let disk = diskCapacity()
         let io = diskCounters()
+        let wifi = wifiLink()
         return RawSample(time: Date(), cpu: cpuTicks(), pages: memoryPages(), memoryTotal: ProcessInfo.processInfo.physicalMemory,
                          swapUsed: swapUsed(), pressureLevel: pressureLevel(), gpuUtilization: gpu?.utilization, gpuMemory: gpu?.memory,
+                         gpuRenderer: gpu?.renderer, gpuTiler: gpu?.tiler,
                          power: power(), diskTotal: disk?.total, diskAvailable: disk?.available,
-                         diskRead: io.read, diskWritten: io.written, net: netCounters())
+                         diskRead: io.read, diskWritten: io.written, net: netCounters(),
+                         loadAverage: loadAverage(), wifiSignal: wifi?.signal, wifiRate: wifi?.rate, processes: processTimes())
     }
 
     // MARK: Chip
@@ -90,14 +100,51 @@ enum SystemReader {
 
     // MARK: GPU
 
-    static func gpuLoad() -> (utilization: Double, memory: UInt64?)? {
-        var best: (Double, UInt64?)?
+    static func gpuLoad() -> (utilization: Double, memory: UInt64?, renderer: Double?, tiler: Double?)? {
+        var best: (Double, UInt64?, Double?, Double?)?
         forEachService(matching: "IOAccelerator") { entry in
             guard let stats = property(entry, "PerformanceStatistics") as? [String: Any],
                   let load = (stats["Device Utilization %"] as? NSNumber)?.doubleValue else { return }
-            if load >= (best?.0 ?? -1) { best = (load, (stats["In use system memory"] as? NSNumber)?.uint64Value) }
+            func share(_ key: String) -> Double? { (stats[key] as? NSNumber).map { min(max($0.doubleValue / 100, 0), 1) } }
+            if load >= (best?.0 ?? -1) {
+                best = (load, (stats["In use system memory"] as? NSNumber)?.uint64Value, share("Renderer Utilization %"), share("Tiler Utilization %"))
+            }
         }
-        return best.map { (min(max($0.0 / 100, 0), 1), $0.1) }
+        return best.map { (min(max($0.0 / 100, 0), 1), $0.1, $0.2, $0.3) }
+    }
+
+    // MARK: Load, Wi-Fi, processes
+
+    /// The one-minute load average: how many threads, on average, were running or waiting to run.
+    static func loadAverage() -> Double? {
+        var loads = [Double](repeating: 0, count: 3)
+        return getloadavg(&loads, 3) >= 1 ? loads[0] : nil
+    }
+
+    /// The Wi-Fi signal (dBm) and link rate (Mbps). Neither needs Location access; only the network's name would.
+    static func wifiLink() -> (signal: Int, rate: Double)? {
+        guard let interface = CWWiFiClient.shared().interface(), interface.powerOn() else { return nil }
+        let signal = interface.rssiValue()
+        return signal == 0 ? nil : (signal, interface.transmitRate())
+    }
+
+    /// Every process's CPU time so far, in nanoseconds. On Apple silicon the kernel counts in Mach ticks, hence the timebase.
+    static func processTimes() -> [Int32: UInt64] {
+        let estimate = proc_listallpids(nil, 0)
+        guard estimate > 0 else { return [:] }
+        var pids = [Int32](repeating: 0, count: Int(estimate) + 64)
+        let found = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<Int32>.size))
+        guard found > 0 else { return [:] }
+        var timebase = mach_timebase_info()
+        mach_timebase_info(&timebase)
+        let size = Int32(MemoryLayout<proc_taskinfo>.size)
+        var result: [Int32: UInt64] = [:]
+        for pid in pids.prefix(Int(found)) where pid > 0 {
+            var info = proc_taskinfo()
+            guard proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &info, size) == size else { continue }
+            result[pid] = (info.pti_total_user &+ info.pti_total_system) * UInt64(timebase.numer) / UInt64(max(timebase.denom, 1))
+        }
+        return result
     }
 
     // MARK: Power

@@ -60,7 +60,7 @@ private struct NowPlayingPane: View {
     @ViewBuilder
     private var media: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.07))
+            NotchCardBackground()
             if let item = engine.current {
                 if item.kind == .video {
                     if ui.isPoppedOut {

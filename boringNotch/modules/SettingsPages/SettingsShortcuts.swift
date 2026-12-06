@@ -29,7 +29,7 @@ struct Shortcuts: View {
             } header: {
                 Text("Notch & Notes")
             } footer: {
-                Text("When the notch is focused (opened by shortcut or clicked), press Esc to close, ⌘1–⌘7 or ⌘[ / ⌘] to switch tabs, and Space / F / arrow keys to control video.")
+                Text("When the notch is focused (opened by shortcut or clicked), press Esc to close, ⌘1–⌘9 and ⌘0 or ⌘[ / ⌘] to switch tabs, and Space / F / arrow keys to control video.")
                     .multilineTextAlignment(.trailing)
                     .foregroundStyle(.secondary)
                     .font(.caption)

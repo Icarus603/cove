@@ -158,7 +158,7 @@ enum UISnapshot {
                     }
                 }
                 // The Network tab runs real requests when it opens (about ten seconds), so give them time to finish.
-                await sleep(tab == NetworkModule.moduleID ? 16 : 5)
+                await sleep(tab == NetworkModule.moduleID ? 16 : tab == SystemModule.moduleID ? 12 : 5)
                 capture(["-R0,0,\(Int(screen.frame.width)),420"], "notch-open")
                 // COVE_SHOT_CHART_STEPS="zoom:0.5;pan:150;wait:3;reset": drive the chart and capture after each step.
                 if let steps = env["COVE_SHOT_CHART_STEPS"] {
@@ -177,6 +177,17 @@ enum UISnapshot {
                         await sleep(parts[0] == "wait" ? (Double(parts.dropFirst().first ?? "") ?? 2) : 3)
                         capture(["-R0,0,\(Int(screen.frame.width)),420"], "chart-\(index + 1)-\(parts[0])")
                     }
+                }
+                AppDelegate.current?.closeNotchEverywhere()
+                await sleep(1)
+            }
+            // COVE_SHOT_NOTCH_TABS=all (or comma separated module ids): one pass over several tabs, one capture each.
+            if let list = env["COVE_SHOT_NOTCH_TABS"], let screen = NSScreen.main {
+                let ids = list == "all" ? AppModules.registry.visibleModules.map(\.id) : list.split(separator: ",").map(String.init)
+                for (index, id) in ids.enumerated() {
+                    AppModules.present(moduleID: id)
+                    await sleep(id == NetworkModule.moduleID ? 16 : 4)
+                    capture(["-R0,0,\(Int(screen.frame.width)),420"], "tab-\(index + 1)-\(id.replacingOccurrences(of: "builtin.", with: ""))")
                 }
                 AppDelegate.current?.closeNotchEverywhere()
                 await sleep(1)

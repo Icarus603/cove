@@ -95,10 +95,12 @@ public enum NotchKeyboard {
             return context.isPlayerFullScreen ? .passThrough : .perform(.closeNotch)
         }
 
-        // ⌘1–⌘9 jump to a tab; ⌘[ and ⌘] go to the previous and next one, wrapping around.
+        // ⌘1–⌘9 jump to the first nine tabs and ⌘0 to the tenth, in keyboard order;
+        // ⌘[ and ⌘] go to the previous and next one, wrapping around.
         if modifiers == .command, let characters {
-            if let digit = Int(characters), (1...9).contains(digit), digit <= context.tabCount {
-                return .perform(.selectTab(digit - 1))
+            if let digit = Int(characters), (0...9).contains(digit) {
+                let position = digit == 0 ? 10 : digit
+                if position <= context.tabCount { return .perform(.selectTab(position - 1)) }
             }
             if characters == "[" || characters == "]", context.tabCount > 0 {
                 let delta = characters == "[" ? -1 : 1
