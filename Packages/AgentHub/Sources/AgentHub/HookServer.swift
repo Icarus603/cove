@@ -326,7 +326,24 @@ class HookServer {
               event.toolName != "AskUserQuestion" else {
             return false
         }
+        if isHostAccessGrantRequest(event) { return true }
         return CodexPermissionRules.shouldDeferToCodexAutoReview(for: event)
+    }
+
+    /// Bare tool names of the MCP calls with which an agent asks to use the
+    /// user's computer or browser (Claude's `computer-use`, `remote-devices`
+    /// and `Claude_Browser` servers). The grant is made in the host app's own
+    /// dialog (which apps, clipboard, how long), not in the tool-call
+    /// permission the hook answers: an `allow` from the island cleared the
+    /// call while that dialog stayed up waiting, so the card's buttons did
+    /// nothing and the session looked as if it had moved on. The host decides.
+    nonisolated static let hostAccessGrantTools: Set<String> = ["request_access", "request_full_control"]
+
+    nonisolated static func isHostAccessGrantRequest(_ event: HookEvent) -> Bool {
+        guard let toolName = event.toolName, toolName.hasPrefix("mcp__") else { return false }
+        let parts = toolName.dropFirst("mcp__".count).components(separatedBy: "__")
+        guard parts.count >= 2, let bare = parts.last else { return false }
+        return hostAccessGrantTools.contains(bare)
     }
 
     private static let pluginMarkerBytes = Data("_via_plugin".utf8)
