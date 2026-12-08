@@ -51,6 +51,13 @@ enum AppModules {
     /// The notch was opened by a module that needed the user, not by the user.
     private static var openedForAttention = false
     static var isOpenedForAttention: Bool { openedForAttention }
+    /// The tab Cove turned to by itself for a module's card; the user never chose it, so a closing does not remember it.
+    private static var pageChosenByApp: String?
+    /// True once if the page the notch closes on is the one Cove turned to by itself.
+    static func consumePageChosenByApp(currentID: String) -> Bool {
+        defer { pageChosenByApp = nil }
+        return pageChosenByApp == currentID
+    }
     private static var bootstrapped = false
 
     static func bootstrap() {
@@ -118,6 +125,7 @@ enum AppModules {
 
     static func present(moduleID: String, pinned: Bool = false) {
         BoringViewCoordinator.shared.currentView = NotchViews(id: moduleID)
+        pageChosenByApp = pinned ? nil : moduleID
         let wasOpen = AppDelegate.current?.isAnyNotchOpen ?? false
         AppDelegate.current?.openNotchEverywhere(pinned: pinned)
         if !wasOpen && !pinned { openedForAttention = true }

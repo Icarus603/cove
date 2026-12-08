@@ -193,8 +193,17 @@ extension NotchKeyboard {
         rememberEnabled && !anyNotchOpen
     }
 
-    /// Whether closing leaves the page to the timer (true) or goes to Home at once (false).
-    public static func remembersPageOnClose(rememberEnabled: Bool, isShelfPage: Bool, shelfIsEmpty: Bool) -> Bool {
-        rememberEnabled && !(isShelfPage && shelfIsEmpty)
+    /// Whether closing leaves the page to the timer (true) or goes to Home at once (false). A page Cove turned to by itself
+    /// (an agent's card popping the notch open) was never the user's choice, so it is not remembered either.
+    public static func remembersPageOnClose(rememberEnabled: Bool, isShelfPage: Bool, shelfIsEmpty: Bool,
+                                            pageChosenByApp: Bool = false) -> Bool {
+        rememberEnabled && !pageChosenByApp && !(isShelfPage && shelfIsEmpty)
+    }
+
+    /// Whether an opening finds a remembered page that outlived its time and starts on Home instead. The timer that should
+    /// have dropped it gives up while a notch is open on another screen, so the opening checks the age itself.
+    public static func rememberedPageExpired(closedFor: TimeInterval?, lifetime: TimeInterval, anyNotchOpen: Bool) -> Bool {
+        guard let closedFor, !anyNotchOpen else { return false }
+        return closedFor >= lifetime
     }
 }

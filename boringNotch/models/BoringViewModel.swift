@@ -172,6 +172,8 @@ class BoringViewModel: NSObject, ObservableObject {
     /// How long a closed notch remembers its page before the next opening starts on Home again.
     private static var rememberedTabLifetime: TimeInterval { TimeInterval(max(1, Defaults[.rememberedTabMinutes]) * 60) }
     private var homeResetTask: Task<Void, Never>?
+    /// When this notch last closed: an opening long after it starts on Home even if the reset timer gave up.
+    private var lastClosedAt: Date?
 
     func open(pinned: Bool = false) {
         homeResetTask?.cancel()
@@ -185,6 +187,13 @@ class BoringViewModel: NSObject, ObservableObject {
         // (or an agent actively needs input), so hovering the center notch preserves Home.
         // Idle agent sessions do not count: nobody checks on agents that have nothing to say, so Home stays the resting page.
         let onWing = isPointerOnClosedAccessoryWing()
+        if notchState == .closed, coordinator.currentView != .home,
+           NotchKeyboard.rememberedPageExpired(closedFor: lastClosedAt.map { Date().timeIntervalSince($0) },
+                                               lifetime: Self.rememberedTabLifetime,
+                                               anyNotchOpen: AppDelegate.current?.isAnyNotchOpen ?? false)
+        {
+            coordinator.currentView = .home
+        }
         // A screenshot just landed on the shelf: opening the notch means "take it", so go to the Shelf first.
         if notchState == .closed, coordinator.currentView == .home,
            !AppModules.registry.disabledIDs.contains(NotchViews.shelf.id),
@@ -227,6 +236,7 @@ class BoringViewModel: NSObject, ObservableObject {
             return
         }
         if notchState == .open {
+            lastClosedAt = Date()
             AppModules.notchClosed()
             AppDelegate.current?.resignNotchKeyInput(for: screenUUID)
         }
@@ -243,7 +253,8 @@ class BoringViewModel: NSObject, ObservableObject {
         homeResetTask?.cancel()
         if NotchKeyboard.remembersPageOnClose(rememberEnabled: coordinator.openLastTabByDefault,
                                               isShelfPage: coordinator.currentView == .shelf,
-                                              shelfIsEmpty: ShelfStateViewModel.shared.isEmpty) {
+                                              shelfIsEmpty: ShelfStateViewModel.shared.isEmpty,
+                                              pageChosenByApp: AppModules.consumePageChosenByApp(currentID: coordinator.currentView.id)) {
             homeResetTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(Self.rememberedTabLifetime))
                 guard !Task.isCancelled, let self, self.notchState == .closed,
