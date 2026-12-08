@@ -1693,8 +1693,18 @@ private func applyHookEvent(
             keys: ["message", "text", "summary", "status", "detail"],
             includeNested: true
         )
-        if let msg = notificationText, !msg.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines).isEmpty {
+        // Claude Code follows an AskUserQuestion with a `permission_prompt`
+        // Notification ("Claude needs your permission"). The session is still
+        // waiting on that question: turning it into a waiting approval hid the
+        // question's Answer row and put the misleading text on the card.
+        let questionWaiting = sessions[sessionId]?.status == .waitingQuestion
+            && notificationKind(from: event) == "permission_prompt"
+        if !questionWaiting,
+           let msg = notificationText, !msg.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines).isEmpty {
             sessions[sessionId]?.toolDescription = msg
+        }
+        if questionWaiting {
+            break
         }
         if QuestionPayload.from(event: event) != nil {
             sessions[sessionId]?.status = .waitingQuestion

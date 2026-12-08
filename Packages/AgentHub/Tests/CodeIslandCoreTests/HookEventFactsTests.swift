@@ -72,6 +72,31 @@ final class HookEventFactsTests: XCTestCase {
         XCTAssertEqual(facts, HookEventFacts(rawEventName: "UserPromptSubmit", appliedToSession: true))
     }
 
+    /// Claude Code follows an AskUserQuestion with a `permission_prompt`
+    /// Notification. The session keeps waiting on the question, with what it
+    /// was showing, so the card still offers the Answer row.
+    func testAPermissionPromptDoesNotTurnAWaitingQuestionIntoAnApproval() throws {
+        var sessions: [String: SessionSnapshot] = [:]
+        try reduce(["hook_event_name": "UserPromptSubmit", "session_id": "s", "prompt": "hi"], &sessions)
+        sessions["s"]?.status = .waitingQuestion
+        sessions["s"]?.toolDescription = "Which length?"
+        try reduce([
+            "hook_event_name": "Notification", "session_id": "s",
+            "message": "Claude needs your permission", "notification_type": "permission_prompt",
+        ], &sessions)
+        XCTAssertEqual(sessions["s"]?.status, .waitingQuestion)
+        XCTAssertEqual(sessions["s"]?.toolDescription, "Which length?")
+
+        // Without a question waiting, the prompt still marks a waiting approval.
+        sessions["s"]?.status = .processing
+        try reduce([
+            "hook_event_name": "Notification", "session_id": "s",
+            "message": "Claude needs your permission to use Bash", "notification_type": "permission_prompt",
+        ], &sessions)
+        XCTAssertEqual(sessions["s"]?.status, .waitingApproval)
+        XCTAssertEqual(sessions["s"]?.toolDescription, "Claude needs your permission to use Bash")
+    }
+
     func testATurnEndIsReported() throws {
         var sessions: [String: SessionSnapshot] = [:]
         let stop = try reduce(["hook_event_name": "Stop", "session_id": "s"], &sessions).facts

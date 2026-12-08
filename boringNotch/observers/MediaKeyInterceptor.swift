@@ -11,6 +11,9 @@ import Defaults
 import AVFoundation
 
 private let kSystemDefinedEventType = CGEventType(rawValue: 14)!
+/// Undocumented CGEvent fields of a system-defined event: its subtype and data1, as NSEvent's `subtype` and `data1` report them.
+private let kSubtypeField = CGEventField(rawValue: 99)!
+private let kData1Field = CGEventField(rawValue: 149)!
 
 final class MediaKeyInterceptor {
     static let shared = MediaKeyInterceptor()
@@ -132,17 +135,16 @@ final class MediaKeyInterceptor {
     // MARK: - Event Handling
     
     private func handleEvent(_ cgEvent: CGEvent) -> Unmanaged<CGEvent>? {
-        // Ensure the CGEvent has a valid type before converting to NSEvent
-        guard cgEvent.type != .null else {
-            return Unmanaged.passRetained(cgEvent)
-        }
-        guard let nsEvent = NSEvent(cgEvent: cgEvent),
-              nsEvent.type == .systemDefined,
-              nsEvent.subtype.rawValue == 8 else {
+        // Read the system-defined event straight from the CGEvent. `NSEvent(cgEvent:)` must not be called on this thread: for a
+        // Caps Lock press (NX_KEYTYPE_CAPS_LOCK also arrives as subtype 8) HIToolbox looks up input sources, which asserts it is on
+        // the main queue and kills the app (crash 2026-12-08, 1.0.84). Field 99 is the event's subtype and field 149 its data1,
+        // the same values NSEvent reports, checked against NSEvent for several subtypes and data1 values.
+        guard cgEvent.type == kSystemDefinedEventType,
+              cgEvent.getIntegerValueField(kSubtypeField) == 8 else {
             return Unmanaged.passRetained(cgEvent)
         }
         
-        let data1 = nsEvent.data1
+        let data1 = Int(cgEvent.getIntegerValueField(kData1Field))
         let keyCode = (data1 & 0xFFFF_0000) >> 16
         let stateByte = ((data1 & 0xFF00) >> 8)
         
@@ -152,10 +154,10 @@ final class MediaKeyInterceptor {
             return Unmanaged.passRetained(cgEvent)
         }
         
-        let flags = nsEvent.modifierFlags
-        let option = flags.contains(.option)
-        let shift = flags.contains(.shift)
-        let command = flags.contains(.command)
+        let flags = cgEvent.flags
+        let option = flags.contains(.maskAlternate)
+        let shift = flags.contains(.maskShift)
+        let command = flags.contains(.maskCommand)
         
         // Handle option key action (without shift)
         if option && !shift {
