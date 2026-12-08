@@ -13,7 +13,6 @@ struct ShelfView: View {
     @StateObject var tvm = ShelfStateViewModel.shared
     @StateObject var selection = ShelfSelectionModel.shared
     @StateObject private var quickLookService = QuickLookService()
-    private let spacing: CGFloat = 8
     @State private var itemFrames: [UUID: CGRect] = [:]
     @State private var marquee: CGRect?
 
@@ -60,7 +59,7 @@ struct ShelfView: View {
             )
             .overlay {
                 content
-                    .padding()
+                    .padding(tvm.isEmpty ? 16 : 8)
             }
             .transaction { transaction in
                 transaction.animation = vm.animation
@@ -126,27 +125,62 @@ struct ShelfView: View {
                         .fontWeight(.medium)
                 }
             } else {
-                ScrollView(.horizontal) {
-                    HStack(spacing: spacing) {
-                        ForEach(tvm.items) { item in
-                            ShelfItemView(item: item)
-                                .environmentObject(quickLookService)
-                                .background(GeometryReader { proxy in
-                                    Color.clear.preference(
-                                        key: ItemFramePreferenceKey.self,
-                                        value: [item.id: proxy.frame(in: .named(Self.panelSpace))]
-                                    )
-                                })
+                ScrollView(.vertical) {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(batches.enumerated()), id: \.element.id) { index, batch in
+                            Text(heading(for: batch.addedAt))
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 8)
+                                .padding(.top, index == 0 ? 0 : 6)
+                            ForEach(batch.items) { item in
+                                ShelfItemView(item: item)
+                                    .environmentObject(quickLookService)
+                                    .background(GeometryReader { proxy in
+                                        Color.clear.preference(
+                                            key: ItemFramePreferenceKey.self,
+                                            value: [item.id: proxy.frame(in: .named(Self.panelSpace))]
+                                        )
+                                    })
+                            }
                         }
                     }
                 }
-                .padding(-spacing)
                 .scrollIndicators(.never)
+                // The panel animates with the notch's bouncy spring; rows coming, going or changing should just change.
+                .transaction { $0.animation = nil }
             }
         }
         .onAppear {
             ShelfStateViewModel.shared.cleanupInvalidItems()
         }
+    }
+}
+
+/// Consecutive items of one batch; `items` is already in display order (newest batch first, each sorted by name).
+private struct ShelfBatch: Identifiable {
+    let id: String
+    let addedAt: Date?
+    var items: [ShelfItem]
+}
+
+private extension ShelfView {
+    var batches: [ShelfBatch] {
+        var result: [ShelfBatch] = []
+        for item in tvm.items {
+            let id = item.batch?.uuidString ?? "earlier"
+            if result.last?.id == id { result[result.count - 1].items.append(item) }
+            else { result.append(ShelfBatch(id: id, addedAt: item.addedAt, items: [item])) }
+        }
+        return result
+    }
+
+    /// The time for today's batches, the date and time for older ones; items shelved before batches existed are "Earlier".
+    func heading(for date: Date?) -> String {
+        guard let date else { return String(localized: "Earlier") }
+        return Calendar.current.isDateInToday(date)
+            ? date.formatted(date: .omitted, time: .shortened)
+            : date.formatted(date: .abbreviated, time: .shortened)
     }
 }
 

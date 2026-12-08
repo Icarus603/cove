@@ -160,7 +160,7 @@ final class ScreenshotShelfWatcher {
             Log.notice("screenshots: \(url.lastPathComponent) put on the shelf")
         }
         let before = ShelfStateViewModel.shared.items.count
-        ShelfStateViewModel.shared.add(added)   // already shelved files are skipped there
+        ShelfStateViewModel.shared.add(added, screenshots: true)   // already shelved files are skipped there
         if ShelfStateViewModel.shared.items.count > before { lastShelved = Date() }
         if unsettled { scheduleScan() }
     }

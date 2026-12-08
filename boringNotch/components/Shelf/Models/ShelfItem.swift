@@ -53,6 +53,11 @@ struct ShelfItem: Identifiable, Codable, Equatable, Sendable {
     let id: UUID
     var kind: ShelfItemKind
     var isTemporary: Bool
+    /// The drop (or run of screenshots) the item came in with; the shelf lists each batch as its own group, newest first.
+    /// Absent for items shelved before batches existed: those form one group at the end.
+    var batch: UUID?
+    /// When the item's batch arrived, shown as the group's heading.
+    var addedAt: Date?
     init(id: UUID = UUID(), kind: ShelfItemKind, isTemporary: Bool = false) {
         self.id = id
         self.kind = kind

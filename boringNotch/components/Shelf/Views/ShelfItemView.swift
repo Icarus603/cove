@@ -23,61 +23,54 @@ struct ShelfItemView: View {
     @State private var isHovering = false
 
     private var isSelected: Bool { viewModel.isSelected }
-    private var shouldHideDuringDrag: Bool { selection.isDragging && selection.isSelected(item.id) && false }
-    
+
     init(item: ShelfItem) {
         self.item = item
         _viewModel = StateObject(wrappedValue: ShelfItemViewModel(item: item))
     }
 
+    /// One line of the shelf list, as in a Finder list: icon, name, and on hover a remove button at the end.
     var body: some View {
         ZStack {
-            if !shouldHideDuringDrag {
-                VStack(alignment: .center, spacing: 2) {
-                    iconView
-                    textView
-                }
-                .frame(width: 105)
-                .padding(.vertical, 10)
-                .padding(.horizontal, 5)
-                .background(backgroundView)
-                .contentShape(Rectangle())
-                .animation(.easeInOut(duration: 0.1), value: debouncedDropTarget)
-                .animation(.easeInOut(duration: 0.1), value: isSelected)
-
-                DraggableClickHandler(
-                    item: item,
-                    viewModel: viewModel,
-                    cachedPreviewImage: $cachedPreviewImage,
-                    dragPreviewContent: {
-                        DragPreviewView(thumbnail: viewModel.thumbnail ?? item.icon, displayName: item.displayName)
-                    },
-                    onRightClick: viewModel.handleRightClick,
-                    onClick: { event, nsview in
-                        viewModel.handleClick(event: event, view: nsview)
-                    }
-                )
-            } else {
-                Color.clear
-                    .frame(width: 105)
-                    .padding(.vertical, 10)
-                    .padding(.horizontal, 5)
+            HStack(spacing: 8) {
+                iconView
+                textView
+                Color.clear.frame(width: 14)   // room for the remove button, so the name never runs under it
             }
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 26, maxHeight: 26)
+            .background(backgroundView)
+            .contentShape(Rectangle())
+            .animation(.easeInOut(duration: 0.1), value: debouncedDropTarget)
+            .animation(.easeInOut(duration: 0.1), value: isSelected)
+
+            DraggableClickHandler(
+                item: item,
+                viewModel: viewModel,
+                cachedPreviewImage: $cachedPreviewImage,
+                dragPreviewContent: {
+                    DragPreviewView(thumbnail: viewModel.thumbnail ?? item.icon, displayName: item.displayName)
+                },
+                onRightClick: viewModel.handleRightClick,
+                onClick: { event, nsview in
+                    viewModel.handleClick(event: event, view: nsview)
+                }
+            )
         }
-        .overlay(alignment: .topTrailing) {
-            if isHovering && !selection.isDragging && !shouldHideDuringDrag {
+        .overlay(alignment: .trailing) {
+            if isHovering && !selection.isDragging {
                 Button {
                     ShelfStateViewModel.shared.remove(item)
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 16))
+                        .font(.system(size: 12))
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, Color.black.opacity(0.65))
+                        .foregroundStyle(.white.opacity(0.85), Color.white.opacity(0.18))
                 }
                 .buttonStyle(.plain)
-                .padding(4)
+                .padding(.trailing, 7)
                 .accessibilityLabel("Remove")
-                .transition(.opacity.combined(with: .scale(scale: 0.85)))
+                .transition(.opacity)
             }
         }
         .onHover { hovering in
@@ -120,63 +113,36 @@ struct ShelfItemView: View {
         Image(nsImage: viewModel.thumbnail ?? item.icon)
             .resizable()
             .aspectRatio(contentMode: .fit)
-            .frame(width: 56, height: 56)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .shadow(color: .black.opacity(0.15), radius: 3, x: 0, y: 2)
+            .frame(width: 18, height: 18)
+            .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
     }
 
     private var textView: some View {
         Text(item.displayName)
-            .font(.system(size: 12, weight: .medium))
+            .font(.system(size: 11, weight: .medium))
             .foregroundStyle(.primary)
-            .lineLimit(2)
+            .lineLimit(1)
             .truncationMode(.middle)
-            .multilineTextAlignment(.center)
-            .frame(height: 30, alignment: .top)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// The same fills as the Notes list: the accent for the selection, a faint white under the pointer.
     private var backgroundView: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
+        RoundedRectangle(cornerRadius: 7, style: .continuous)
             .fill(backgroundColor)
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(
-                        strokeColor,
-                        lineWidth: strokeWidth
-                    )
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(Color.effectiveAccent.opacity(debouncedDropTarget ? 0.9 : 0), lineWidth: 1.5)
             )
     }
 
     private var backgroundColor: Color {
-        if debouncedDropTarget {
-            return Color.effectiveAccent.opacity(0.25)
-        } else if isSelected {
-            return Color.effectiveAccent.opacity(0.15)
-        } else {
-            return Color.clear
-        }
+        if debouncedDropTarget { return Color.effectiveAccent.opacity(0.25) }
+        if isSelected { return Color.effectiveAccent.opacity(0.16) }
+        if isHovering && !selection.isDragging { return Color.white.opacity(0.07) }
+        return Color.clear
     }
 
-    private var strokeColor: Color {
-        if debouncedDropTarget {
-            return Color.effectiveAccent.opacity(0.9)
-        } else if isSelected {
-            return Color.effectiveAccent.opacity(0.8)
-        } else {
-            return Color.clear
-        }
-    }
-
-    private var strokeWidth: CGFloat {
-        if debouncedDropTarget {
-            return 3
-        } else if isSelected {
-            return 2
-        } else {
-            return 1
-        }
-    }
-    
     // MARK: - Drag Preview Rendering
     
     @MainActor

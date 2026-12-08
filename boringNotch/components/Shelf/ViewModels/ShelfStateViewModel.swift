@@ -28,19 +28,36 @@ final class ShelfStateViewModel: ObservableObject {
     }
 
 
-    func add(_ newItems: [ShelfItem]) {
-        guard !newItems.isEmpty else { return }
-        var merged = items
-        // Deduplicate by identityKey while preserving order (existing first)
-        var seen: Set<String> = Set(merged.map { $0.identityKey })
-        for it in newItems {
-            let key = it.identityKey
-            if !seen.contains(key) {
-                merged.append(it)
-                seen.insert(key)
-            }
+    /// The batch screenshots last went into, and when; a capture arriving soon after joins it instead of opening a group of one.
+    private var screenshotBatch: (id: UUID, last: Date)?
+    private static let screenshotRun: TimeInterval = 120
+
+    /// Shelves `newItems` as one batch at the top, sorted by name; items already on the shelf are skipped.
+    /// - Parameter screenshots: the items are captures; while the newest batch is the previous captures' and the last of them came
+    ///   less than two minutes ago, they join that batch.
+    func add(_ newItems: [ShelfItem], screenshots: Bool = false) {
+        var seen = Set(items.map(\.identityKey))
+        var batch = newItems.filter { seen.insert($0.identityKey).inserted }
+        guard !batch.isEmpty else { return }
+        let now = Date()
+        var rest = items
+        var id = UUID()
+        var stamp = now
+        if screenshots, let run = screenshotBatch, now.timeIntervalSince(run.last) < Self.screenshotRun,
+           let top = rest.first, top.batch == run.id {
+            id = run.id
+            stamp = top.addedAt ?? now
+            let joined = rest.prefix { $0.batch == run.id }
+            batch += joined
+            rest.removeFirst(joined.count)
         }
-        items = merged
+        if screenshots { screenshotBatch = (id, now) }
+        for index in batch.indices {
+            batch[index].batch = id
+            batch[index].addedAt = stamp
+        }
+        batch.sort { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+        items = batch + rest
     }
 
     /// - Parameter deleteFileAfter: for an item whose file was just dragged out, the delay before its temporary file is deleted.
