@@ -183,13 +183,20 @@ class BoringViewModel: NSObject, ObservableObject {
         }
         // Only jump from Home to Player/Agents when the pointer opens from the accessory wing
         // (or an agent actively needs input), so hovering the center notch preserves Home.
+        // Idle agent sessions do not count: nobody checks on agents that have nothing to say, so Home stays the resting page.
         let onWing = isPointerOnClosedAccessoryWing()
+        // A screenshot just landed on the shelf: opening the notch means "take it", so go to the Shelf first.
         if notchState == .closed, coordinator.currentView == .home,
+           !AppModules.registry.disabledIDs.contains(NotchViews.shelf.id),
+           ScreenshotShelfWatcher.shared.consumeFreshScreenshot()
+        {
+            coordinator.currentView = .shelf
+        } else if notchState == .closed, coordinator.currentView == .home,
            onWing, PlayerMiniState.shared.visible, !AppModules.agents.isCompactBarBusy
         {
             coordinator.currentView = NotchViews(id: PlayerModule.moduleID)
         } else if notchState == .closed, coordinator.currentView == .home,
-           (onWing || AppModules.agents.attention == .needsInput),
+           ((onWing && AppModules.agents.isCompactBarBusy) || AppModules.agents.attention == .needsInput),
            AppModules.agentBarShown(
                musicActive: MusicManager.shared.isPlaying || !MusicManager.shared.isPlayerIdle,
                musicLiveActivityEnabled: coordinator.musicLiveActivityEnabled)

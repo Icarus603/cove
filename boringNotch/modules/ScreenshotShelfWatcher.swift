@@ -23,6 +23,17 @@ final class ScreenshotShelfWatcher {
     private var source: DispatchSourceFileSystemObject?
     private var pending: Task<Void, Never>?
     private var sweptThisLaunch = false
+    private var lastShelved: Date?
+    /// How long a fresh screenshot makes the next opening land on the Shelf.
+    private static let freshWindow: TimeInterval = 180
+
+    /// True once, right after a screenshot reached the shelf: the user most likely opens the notch to drag it out.
+    func consumeFreshScreenshot() -> Bool {
+        defer { lastShelved = nil }
+        guard let at = lastShelved, Date().timeIntervalSince(at) < Self.freshWindow,
+              !ShelfStateViewModel.shared.isEmpty else { return false }
+        return true
+    }
 
     private init() {}
 
@@ -148,7 +159,9 @@ final class ScreenshotShelfWatcher {
             added.append(ShelfItem(kind: .file(bookmark: bookmark.data), isTemporary: true))
             Log.notice("screenshots: \(url.lastPathComponent) put on the shelf")
         }
+        let before = ShelfStateViewModel.shared.items.count
         ShelfStateViewModel.shared.add(added)   // already shelved files are skipped there
+        if ShelfStateViewModel.shared.items.count > before { lastShelved = Date() }
         if unsettled { scheduleScan() }
     }
 
