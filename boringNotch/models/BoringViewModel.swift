@@ -194,8 +194,14 @@ class BoringViewModel: NSObject, ObservableObject {
         {
             coordinator.currentView = .home
         }
-        // A screenshot just landed on the shelf: opening the notch means "take it", so go to the Shelf first.
-        if notchState == .closed, coordinator.currentView == .home,
+        // With no agent working or waiting, the Agents tab has nothing to say: whatever left it there (a completion card, a
+        // remembered page), the opening starts on Home.
+        if notchState == .closed, coordinator.currentView.id == AppModules.agents.id, AppModules.agents.attention == .none {
+            coordinator.currentView = .home
+        }
+        // A screenshot just landed on the shelf: opening the notch means "take it", so go to the Shelf first, from any page
+        // unless an agent is waiting for an answer.
+        if notchState == .closed, AppModules.agents.attention != .needsInput,
            !AppModules.registry.disabledIDs.contains(NotchViews.shelf.id),
            ScreenshotShelfWatcher.shared.consumeFreshScreenshot()
         {
