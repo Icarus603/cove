@@ -51,8 +51,13 @@ class BoringViewCoordinator: ObservableObject {
     static let shared = BoringViewCoordinator()
 
     @Published var currentView: NotchViews = .home {
-        didSet { AppModules.registry.select(id: currentView.id) }
+        didSet {
+            pageSetAt = Date()
+            AppModules.registry.select(id: currentView.id)
+        }
     }
+    /// When `currentView` was last assigned: a page set after a notch closed was asked for, not left over from before.
+    private(set) var pageSetAt = Date.distantPast
     @Published var helloAnimationRunning: Bool = false
     private var sneakPeekDispatch: DispatchWorkItem?
     private var expandingViewDispatch: DispatchWorkItem?
