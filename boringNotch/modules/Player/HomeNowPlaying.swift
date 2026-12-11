@@ -2,7 +2,7 @@
 //  HomeNowPlaying.swift
 //  boringNotch
 //
-//  What the Home card shows while Cove's own Player has a track loaded. The system's now-playing report leaves the Player out on
+//  What the Home card shows while Cove's own Player has a track loaded and no other app has started playing since. The system's now-playing report leaves the Player out on
 //  purpose (its mini bar already stands in for the music live activity beside the closed notch), so the card reads the Player
 //  directly instead. Only what changes rarely is published here; the playing position is read straight from the engine.
 //
@@ -14,7 +14,8 @@ import Combine
 final class HomeNowPlaying: ObservableObject {
     static let shared = HomeNowPlaying()
 
-    /// The Player has a track loaded (playing, paused or still loading): the card shows it instead of the system's report.
+    /// The card shows the Player instead of the system's report: it has a track loaded (playing, paused or still loading)
+    /// and nothing else has started playing since it last did.
     @Published private(set) var isActive = false
     @Published private(set) var isPlaying = false
     @Published private(set) var title = ""
@@ -43,6 +44,8 @@ final class HomeNowPlaying: ObservableObject {
     }()
 
     private var cancellables = Set<AnyCancellable>()
+    /// Another app started playing after the Player did; the Player starting again takes the card back.
+    private var isSuperseded = false
 
     private init() {
         let engine = PlayerEngine.shared
@@ -50,6 +53,21 @@ final class HomeNowPlaying: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] item, state, shuffled, repeatMode in
                 MainActor.assumeIsolated { self?.update(item: item, state: state, shuffled: shuffled, repeatMode: repeatMode) }
+            }
+            .store(in: &cancellables)
+
+        let music = MusicManager.shared
+        isSuperseded = music.isPlaying && engine.state != .playing
+        music.$isPlaying
+            .removeDuplicates()
+            .dropFirst()
+            .filter { $0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.isSuperseded = true
+                    self?.isActive = false
+                }
             }
             .store(in: &cancellables)
     }
@@ -60,7 +78,8 @@ final class HomeNowPlaying: ObservableObject {
         case .loading, .playing, .paused: live = item != nil
         case .stopped, .failed: live = false
         }
-        isActive = live
+        if state == .playing, !isPlaying { isSuperseded = false }
+        isActive = live && !isSuperseded
         isPlaying = state == .playing
         isShuffled = shuffled
         self.repeatMode = repeatMode
