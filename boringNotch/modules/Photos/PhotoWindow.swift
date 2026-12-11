@@ -47,7 +47,6 @@ final class PhotoWindowController: NSObject, NSWindowDelegate {
             ImmersiveChrome.configure(window, toolbarIdentifier: "CovePhotoToolbar")
             window.title = String(localized: "Photos")
             window.isReleasedWhenClosed = false
-            window.minSize = NSSize(width: 820, height: 520)
             window.collectionBehavior = [.managed, .participatesInCycle, .fullScreenPrimary]
             window.identifier = NSUserInterfaceItemIdentifier("CovePhotoWindow")
             let hosting = NSHostingController(rootView: PhotoWindowView().coveAccent())
@@ -57,6 +56,8 @@ final class PhotoWindowController: NSObject, NSWindowDelegate {
             if !window.setFrameUsingName("CovePhotoWindow") { window.center() }
             window.setFrameAutosaveName("CovePhotoWindow")
             self.window = window
+            // The view may already have opened a photo, so this applies whichever minimum it asked for.
+            growToMinimum()
         }
         AppActivation.windowOpened("photos")
         AppDelegate.current?.closeNotchEverywhere()
@@ -66,6 +67,32 @@ final class PhotoWindowController: NSObject, NSWindowDelegate {
     }
 
     func toggleFullScreen() { window?.toggleFullScreen(nil) }
+
+    static let librarySize = NSSize(width: 820, height: 520)
+    /// A photo on its own can be looked at in a much smaller window than the library needs.
+    private static let viewerSize = NSSize(width: 420, height: 300)
+    /// Held here and not in `window.minSize`, which the hosting controller clears at every layout.
+    private var minimumSize = librarySize
+
+    /// Sets how small the window may be, and grows a window that is smaller than that.
+    func setViewerOnly(_ viewerOnly: Bool) {
+        minimumSize = viewerOnly ? Self.viewerSize : Self.librarySize
+        growToMinimum()
+    }
+
+    private func growToMinimum() {
+        guard let window, !window.styleMask.contains(.fullScreen) else { return }
+        var frame = window.frame
+        let size = NSSize(width: max(frame.width, minimumSize.width), height: max(frame.height, minimumSize.height))
+        guard size != frame.size else { return }
+        frame.origin.y -= size.height - frame.height
+        frame.size = size
+        window.setFrame(window.constrainFrameRect(frame, to: window.screen), display: true, animate: true)
+    }
+
+    func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        NSSize(width: max(frameSize.width, minimumSize.width), height: max(frameSize.height, minimumSize.height))
+    }
 
     func windowWillEnterFullScreen(_ notification: Notification) { ImmersiveChrome.willEnterFullScreen(window) }
     func windowWillExitFullScreen(_ notification: Notification) { ImmersiveChrome.willExitFullScreen(window) }
@@ -78,6 +105,7 @@ final class PhotoWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         AppActivation.windowClosed("photos")
+        minimumSize = Self.librarySize
         // Let go of the window (and with it the view, its model and the slideshow timer) once this call has returned.
         DispatchQueue.main.async { [weak self] in self?.window = nil }
     }
@@ -126,8 +154,46 @@ struct PhotoWindowView: View {
     @AppStorage("photos.sidebarWidth") private var sidebarWidth: Double = 220
 
     var body: some View {
-        // The same skeleton as the Player library window: a sidebar that is always there, and beside it a header (title, count,
-        // search, Add), an action bar that is always on screen, the content, and a footer.
+        // The library is laid over a clear ground, so that its minimum size does not become the size of the viewer: an open photo
+        // is as big as the window.
+        Color.clear.overlay(alignment: .topLeading) { libraryView }
+        // An open photo covers the whole window, sidebar and title bar included: it is a picture, not a page with a picture on it.
+        .overlay {
+            if model.viewing != nil { PhotoViewer(model: model).ignoresSafeArea().transition(.opacity) }
+        }
+        .overlay {
+            if let id = model.editing { PhotoEditorHost(model: model, photoID: id).ignoresSafeArea().transition(.opacity) }
+        }
+        .onChange(of: model.viewing) { _, viewing in
+            PhotoWindowController.shared.window?.titleVisibility = viewing == nil ? .visible : .hidden
+            PhotoWindowController.shared.setViewerOnly(viewing != nil && model.editing == nil)
+        }
+        .onChange(of: model.editing) { _, editing in
+            PhotoWindowController.shared.setViewerOnly(model.viewing != nil && editing == nil)
+        }
+        .animation(.easeInOut(duration: 0.15), value: model.viewing)
+        .animation(.easeInOut(duration: 0.15), value: model.editing)
+        .tint(Color.effectiveAccent)
+        .onAppear { applyPending(); if PhotoWindowView.debugSelectAll { Task { try? await Task.sleep(nanoseconds: 800_000_000); model.selectAll() } } }
+        .onReceive(NotificationCenter.default.publisher(for: PhotoWindowController.requestNotification)) { _ in applyPending() }
+        // Select all and delete from the keyboard, when the viewer is not open.
+        .onKeyPress(characters: CharacterSet(charactersIn: "a"), phases: .down) { press in
+            guard press.modifiers.contains(.command), model.viewing == nil else { return .ignored }
+            model.selectAll(); return .handled
+        }
+        .onDeleteCommand { if model.viewing == nil, !model.selection.isEmpty { handleRemove() } }
+        .onExitCommand { if model.viewing == nil { model.endSelecting() } }
+        .confirmationDialog(String(localized: "Remove \(model.selection.count) photos from the library?"), isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Remove from Library", role: .destructive) { model.removeTargets(model.targets(for: nil)); model.clearSelection() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The files stay where they are.")
+        }
+    }
+
+    /// The same skeleton as the Player library window: a sidebar that is always there, and beside it a header (title, count,
+    /// search, Add), an action bar that is always on screen, the content, and a footer.
+    private var libraryView: some View {
         HStack(spacing: 0) {
             PhotoSidebar(model: model)
                 .frame(width: CGFloat(sidebarWidth))
@@ -152,35 +218,7 @@ struct PhotoWindowView: View {
                 footer
             }
         }
-        // An open photo covers the whole window, sidebar and title bar included: it is a picture, not a page with a picture on it.
-        .overlay {
-            if model.viewing != nil { PhotoViewer(model: model).ignoresSafeArea().transition(.opacity) }
-        }
-        .overlay {
-            if let id = model.editing { PhotoEditorHost(model: model, photoID: id).ignoresSafeArea().transition(.opacity) }
-        }
-        .onChange(of: model.viewing) { _, viewing in
-            PhotoWindowController.shared.window?.titleVisibility = viewing == nil ? .visible : .hidden
-        }
-        .animation(.easeInOut(duration: 0.15), value: model.viewing)
-        .animation(.easeInOut(duration: 0.15), value: model.editing)
-        .frame(minWidth: 820, minHeight: 520)
-        .tint(Color.effectiveAccent)
-        .onAppear { applyPending(); if PhotoWindowView.debugSelectAll { Task { try? await Task.sleep(nanoseconds: 800_000_000); model.selectAll() } } }
-        .onReceive(NotificationCenter.default.publisher(for: PhotoWindowController.requestNotification)) { _ in applyPending() }
-        // Select all and delete from the keyboard, when the viewer is not open.
-        .onKeyPress(characters: CharacterSet(charactersIn: "a"), phases: .down) { press in
-            guard press.modifiers.contains(.command), model.viewing == nil else { return .ignored }
-            model.selectAll(); return .handled
-        }
-        .onDeleteCommand { if model.viewing == nil, !model.selection.isEmpty { handleRemove() } }
-        .onExitCommand { if model.viewing == nil { model.endSelecting() } }
-        .confirmationDialog(String(localized: "Remove \(model.selection.count) photos from the library?"), isPresented: $confirmRemove, titleVisibility: .visible) {
-            Button("Remove from Library", role: .destructive) { model.removeTargets(model.targets(for: nil)); model.clearSelection() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The files stay where they are.")
-        }
+        .frame(minWidth: PhotoWindowController.librarySize.width, minHeight: PhotoWindowController.librarySize.height)
     }
 
     private func applyPending() {
