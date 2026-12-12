@@ -27,14 +27,6 @@ public struct ClosedAccessory {
     }
 }
 
-/// Where a module's button sits in the open notch.
-public enum ModulePlacement: Sendable {
-    /// With the other tabs, left of the notch.
-    case tabBar
-    /// Among the buttons right of the notch. That side has room to spare, while the tab bar shrinks its icons as tabs are added.
-    case trailing
-}
-
 /// A self-contained feature that lives in the notch (music, shelf, Claude Code, games…).
 ///
 /// Modules are registered with `ModuleRegistry`; the host renders one tab per
@@ -48,7 +40,6 @@ public protocol NotchModule: AnyObject {
     var systemImage: String { get }
     /// Lower values come first in the tab bar.
     var tabOrder: Int { get }
-    var placement: ModulePlacement { get }
     var attention: ModuleAttention { get }
     var closedAccessory: ClosedAccessory? { get }
     /// Size the host should give the expanded notch while this module is selected
@@ -68,7 +59,6 @@ public protocol NotchModule: AnyObject {
 
 public extension NotchModule {
     var tabOrder: Int { 100 }
-    var placement: ModulePlacement { .tabBar }
     var attention: ModuleAttention { .none }
     var closedAccessory: ClosedAccessory? { nil }
     var changes: AnyPublisher<Void, Never> { Empty().eraseToAnyPublisher() }

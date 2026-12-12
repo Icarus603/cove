@@ -9,7 +9,6 @@ private final class StubModule: NotchModule {
     let title: String
     let systemImage = "circle"
     let tabOrder: Int
-    var placement: ModulePlacement = .tabBar
     var attention: ModuleAttention
     var activations = 0
     var deactivations = 0
@@ -35,20 +34,6 @@ struct ModuleRegistryTests {
         r.register(StubModule("b", order: 10))
         #expect(r.visibleModules.map(\.id) == ["a", "b", "c"])
         #expect(r.selectedID == "a")
-    }
-
-    @Test func trailingModulesLeaveTheTabBarButStayTabs() {
-        let r = ModuleRegistry()
-        let side = StubModule("side", order: 30)
-        side.placement = .trailing
-        r.register(side)
-        r.register(StubModule("a", order: 10))
-        r.register(StubModule("b", order: 20))
-        #expect(r.tabBarModules.map(\.id) == ["a", "b"])
-        #expect(r.trailingModules.map(\.id) == ["side"])
-        #expect(r.visibleModules.map(\.id) == ["a", "b", "side"])
-        r.setEnabled(false, id: "side")
-        #expect(r.trailingModules.isEmpty)
     }
 
     @Test func registerSameIdReplaces() {

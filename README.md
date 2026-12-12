@@ -53,7 +53,7 @@ Requires **macOS 14 or later**. Built for Apple Silicon.
    reminders, accessibility, music). Grant only what you will use; everything else works without them.
 2. **Open the notch.** Point at the notch and hold for a moment; it opens. Move away and it closes. (You can change this to
    a click in **Settings → General**.)
-3. **Switch tabs** with the icons along the top: Home, Shelf, Player, Photos, Notes, Markets, Agents. **Bluetooth**, **System** and **Network** are the buttons to the right of the notch, next to the gear.
+3. **Switch tabs** with the icons along the top: Home, Shelf, Player, Photos, Markets, Agents.
 4. **Open Settings** with the gear in the open notch, or the Cove icon in the menu bar. **Settings → Modules** chooses which
    tabs you see, and the pages under **Features** set up each one.
 5. **Make it yours.** **Settings → Advanced** has a custom accent colour; every sidebar, button and focus ring follows it.
@@ -65,7 +65,6 @@ Set the two global shortcuts in **Settings → Shortcuts**. Everything else work
 | Where | Keys | What it does |
 | --- | --- | --- |
 | Anywhere | **⌘⇧I** (changeable) | Open the notch and keep it open; press again to close |
-| Anywhere | Quick Note (you pick the keys) | Open Notes with a new note, ready to type |
 | Open notch | **Esc** | Close the notch |
 | Open notch | **⌘1** – **⌘9**, **⌘0** | Jump to the 1st – 9th tab; ⌘0 is the 10th |
 | Open notch | **⌘[** and **⌘]** | Previous and next tab |
@@ -73,9 +72,10 @@ Set the two global shortcuts in **Settings → Shortcuts**. Everything else work
 | Player tab | **←** and **→** | Back or forward 5 seconds |
 | Player tab | **↑** and **↓** | Volume up or down |
 | Player tab | **M**, **F**, **N**, **P** | Mute, full screen, next, previous |
+| Player tab | **B** | Mark this moment |
 
 A notch opened with a shortcut, or one you have clicked inside, stays open until you press **Esc** or click outside it.
-Keys are left alone while you are typing in a note or a search field.
+Keys are left alone while you are typing in a search field.
 
 ### Play your own audio and video (Player)
 
@@ -119,20 +119,6 @@ Keys are left alone while you are typing in a note or a search field.
 | **F** | Full screen |
 | Esc | Zoom out, then close |
 
-### Jot things down (Notes)
-
-1. In the notch, open the **Notes** tab and press **New** to jot something down: click the page and write; the first line is the title.
-   Press **Esc** or click anywhere else when you are done. It is saved as you type.
-2. For anything longer, press the window icon (**Open in Window**). The window is an editor and nothing else: the note in a column of
-   text, a few faint icons above it. **Show Notes** (the icon at the left, or **⌘L**) brings the list over the left edge, with search,
-   your folders and the Trash in one menu; choosing a note puts it away again. **⌘N** starts a new note.
-3. The editor shows **Markdown** as you type (headings, **bold**, *italic*, ~~strike~~, `code`, quotes, lists, links). The text itself is
-   never changed. A `- [ ]` line is a checklist item: click its box to tick it. Return in a list carries the list on. **⌘F** finds in the note.
-4. The **⋯** menu pins a note (pinned notes are listed first), moves it to a folder, exports it, or sends it to the **Trash**, where it
-   stays for 30 days and can be restored.
-
-> Notes are Markdown files, one per note, kept on this Mac in `~/Library/Application Support/Cove/Notes/` (a folder there is a folder of notes; deleted notes wait in `.trash`). You can open them in any editor, and notes you add to that folder from outside show up in Cove. Nothing is sent anywhere.
-
 ### Watch the markets (Markets)
 
 1. Open the **Markets** tab. Add pairs with the search; they appear as live cards.
@@ -140,15 +126,6 @@ Keys are left alone while you are typing in a note or a search field.
    interval, and turn on SMA, EMA, RSI, MACD or Bollinger bands.
 3. **Settings → Markets** has the rising and falling colours, a *Hide balance* switch and an optional **read-only** Binance API
    key to show your balances. Cove cannot trade, and you should never give it a key that can.
-
-### Check your connection (Network)
-
-1. Press the **Network** button to the right of the notch. Cove checks the connection when the tab opens, and again a moment after your network changes while it is open.
-2. The tab shows a verdict for **Claude** (*Suitable*, *Risky* or *Not suitable*) and six small cards: the exit address, security, how fast `claude.ai`, `api.anthropic.com` and `platform.claude.com` answer, leaks, consistency, and route and status. Each card has coloured pills for how it went.
-3. **Details** opens a window with one page for each group of checks. Every check says what it does, why it matters, the result, the evidence behind it (timings, lookup answers, blocklist results) and what to do when it warns. **Copy report** puts the result on the pasteboard, with the address masked.
-4. **Settings → Network** turns the automatic check off and lists every outside service the checks ask.
-
-> The checks measure what Cove sees. A browser with its own proxy can see something else. Address types (data centre, proxy) are a third party's guess, not Anthropic's decision. Nothing is stored.
 
 ### Watch your coding agents (Agents)
 
@@ -175,11 +152,7 @@ items), then drag any selected item and the whole group comes out together.
 | **Shelf** | A drag-and-drop shelf for files, with AirDrop. |
 | **Player** | An audio and video library with playlists, a queue, a pop-out window and a mini player. |
 | **Photos** | A reference-based photo library with your own albums, a large window and a quick-look strip. |
-| **Notes** | Markdown notes as plain files: a minimal editor window, folders, pinning, a Trash, checklists and search, kept on this Mac. |
 | **Markets** | Live Binance prices and candlestick charts, from 5 minutes to a month. |
-| **Bluetooth** | Your paired Bluetooth devices, the connected ones first with their battery (each earbud and the case separately). |
-| **System** | CPU, memory and cache, GPU, power draw and battery, free disk space and its traffic, and network speed, with the last minute charted. |
-| **Network** | Checks whether this connection suits Claude: region, API access, speed, address type, leaks and reputation, with the evidence. |
 | **Agents** | Live status of Claude Code, Codex, Gemini CLI, Cursor and 30+ other coding agents. |
 
 ### Player
@@ -190,6 +163,7 @@ items), then drag any selected item and the whole group comes out together.
   window. A gold **Last played** tag shows the episode a playlist stopped at, and opening it scrolls there.
 - **Progress:** a thin gold bar under each row shows how far you got (live on the row that is playing, full once finished).
 - **Playing:** shuffle, repeat, speed, volume, audio and subtitle tracks, an up-next queue.
+- **Marks:** press **B** to mark a moment, give it a few words, and click its time to hear it again.
 - **Video:** in the notch, in a resizable pop-out window, or full screen, with controls that fade.
 - **Mini player:** a small cover (or the live video) beside the closed notch while something plays.
 - **Library window:** a full table for bulk work.
@@ -209,14 +183,6 @@ items), then drag any selected item and the whole group comes out together.
 - Zoomable, scrollable history with a crosshair and detail tooltip; SMA, EMA, RSI, MACD and Bollinger bands.
 - A searchable watchlist; configurable rising and falling colours.
 - Read-only. **Cove cannot trade.**
-
-### Network
-
-- One verdict for Claude, with the reasons: an unsupported country, an API that refuses the region, hosts that are slow or unreachable, a data-centre or proxy address, blocklists, DNS, IPv6 and UDP leaks, a time zone that does not fit, and Anthropic's own status page.
-- Each Claude host is asked several times on fresh connections, with the lookup, handshake and first-byte times shown. The Cloudflare trace on `claude.ai` and `api.anthropic.com` shows whether the web and the API exit from the same address.
-- Reads how this Mac routes its traffic (system proxies, tunnels, fake-IP proxies), which explains why a browser with its own proxy can see something else.
-- DNS is read through the system resolver and DNS-over-HTTPS, so a fake-IP proxy does not hide a leak.
-- No score and no history: every verdict comes with the checks behind it. Nothing runs in the background.
 
 ### Agents
 
@@ -251,8 +217,8 @@ screenshot harness (`scripts/shots.sh`). `python3 scripts/make_banner.py` redraw
 
 ```
 boringNotch/              the app (a fork of Boring.Notch)
-  modules/                Player, Photos, Notes, Markets, Network and the other tabs
-Packages/NotchKit         NotchModule and ModuleRegistry (the tab system), NetCheck (the network checks)
+  modules/                Player, Photos, Markets and the other tabs
+Packages/NotchKit         NotchModule and ModuleRegistry (the tab system)
 Packages/AgentHub         CodeIsland's engine, hook bridge and agent tab
 Design/make_icons.swift   draws the app and menu bar icons
 scripts/                  packaging, update feed, banner and test scripts

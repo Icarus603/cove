@@ -135,6 +135,7 @@ struct FloatingPlayerView: View {
             .onKeyPress(.upArrow) { engine.isMuted = false; engine.volume = min(engine.volume + 0.05, 1); return .handled }
             .onKeyPress(.downArrow) { engine.volume = max(engine.volume - 0.05, 0); return .handled }
             .onKeyPress("m") { engine.isMuted.toggle(); return .handled }
+            .onKeyPress("b") { engine.markHere(); return .handled }
             .onKeyPress("f") { PlayerUI.shared.toggleFullScreen(); return .handled }
             .onKeyPress(.escape) {
                 guard PlayerUI.shared.isFullScreen else { return .ignored }

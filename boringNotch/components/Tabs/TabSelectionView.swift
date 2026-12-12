@@ -25,11 +25,11 @@ struct TabSelectionView: View {
         // The room beside the notch is fixed, so the icons share it: the more tabs, the closer they sit (down to a floor), and
         // never a tab behind the notch.
         GeometryReader { geo in
-            let count = max(registry.tabBarModules.count, 1)
+            let count = max(registry.visibleModules.count, 1)
             let padding = min(TabButton.roomiestPadding,
                               max(TabButton.tightestPadding, ((geo.size.width - TabSelectionView.clearanceFromNotch) / CGFloat(count) - TabButton.iconWidth) / 2))
             HStack(spacing: 0) {
-                ForEach(registry.tabBarModules, id: \.id) { module in
+                ForEach(registry.visibleModules, id: \.id) { module in
                     let tab = NotchViews(id: module.id)
                     TabButton(label: module.title, icon: module.systemImage, selected: coordinator.currentView == tab, horizontalPadding: padding) {
                         withAnimation(.smooth) {

@@ -133,13 +133,14 @@ private struct NowPlayingPane: View {
 
     private var bottomRow: some View {
         HStack(spacing: 2) {
-            VolumeControl(engine: engine, barWidth: 48)
+            VolumeControl(engine: engine, barWidth: 30)
             Spacer(minLength: 2)
             PlayerOptionsMenus(engine: engine)
             if engine.current?.kind == .video && !ui.isPoppedOut {
                 PlayerIconButton(symbol: "arrow.up.forward.app", size: 11, help: "Pop out") { ui.popOut() }
             }
             if let current = engine.current { addToPlaylistMenu(current) }
+            PlayerIconButton(symbol: "bookmark", size: 11, active: ui.showMarks, help: "Marks") { ui.showMarks.toggle() }
             PlayerIconButton(symbol: "list.bullet", size: 11, active: ui.showQueue, help: "Up next") { ui.showQueue.toggle() }
         }
     }
@@ -390,6 +391,8 @@ private struct LibraryPane: View {
     private var content: some View {
         if let pid = ui.pickingFor {
             PlaylistPicker(playlistID: pid)
+        } else if ui.showMarks {
+            MarkList()
         } else if ui.showQueue {
             QueueList()
         } else {

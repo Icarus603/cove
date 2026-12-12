@@ -32,11 +32,7 @@ enum AppModules {
         registry.register(ShelfModule())
         registry.register(PlayerModule())
         registry.register(PhotosModule())
-        registry.register(NotesModule())
         registry.register(MarketsModule())
-        registry.register(DevicesModule())
-        registry.register(SystemModule())
-        registry.register(NetworkModule())
         registry.register(agents)
         return registry
     }()
@@ -93,9 +89,6 @@ enum AppModules {
         ]
         for (name, action) in bindings {
             KeyboardShortcuts.onKeyDown(for: name) { AgentRuntime.shared.perform(action) }
-        }
-        KeyboardShortcuts.onKeyDown(for: .quickNote) {
-            AppDelegate.current?.openNotchForQuickNote()
         }
 
         // A module that needs the user (an approval, a question) brings the notch up on its tab.

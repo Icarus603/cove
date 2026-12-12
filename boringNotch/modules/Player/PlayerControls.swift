@@ -126,6 +126,7 @@ struct ThinSlider: View {
 struct ScrubBar: View {
     @ObservedObject var engine: PlayerEngine
     var showsTimes = true
+    @ObservedObject private var library = PlayerLibrary.shared
 
     var body: some View {
         VStack(spacing: 1) {
@@ -134,6 +135,7 @@ struct ScrubBar: View {
                 onChange: { f in engine.isScrubbing = true; engine.seek(to: f * engine.duration, precise: false) },
                 onCommit: { f in engine.seek(to: f * engine.duration, precise: true); engine.isScrubbing = false },
                 hoverLabel: { PlayerFormat.clock($0 * engine.duration) })
+                .overlay { markTicks }
             if showsTimes {
                 HStack {
                     Text(PlayerFormat.clock(engine.time))
@@ -144,6 +146,19 @@ struct ScrubBar: View {
                 .foregroundStyle(.secondary)
             }
         }
+    }
+
+    private var markTicks: some View {
+        GeometryReader { geo in
+            if engine.duration > 0, let id = engine.current?.id {
+                ForEach(library.item(id)?.marks ?? []) { mark in
+                    Capsule().fill(Color.coveGold)
+                        .frame(width: 3, height: 8)
+                        .position(x: geo.size.width * min(mark.time / engine.duration, 1), y: geo.size.height / 2)
+                }
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 

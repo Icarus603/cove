@@ -12,7 +12,6 @@ struct BoringHeader: View {
     @EnvironmentObject var vm: BoringViewModel
     @ObservedObject var batteryModel = BatteryStatusViewModel.shared
     @ObservedObject var coordinator = BoringViewCoordinator.shared
-    @ObservedObject var registry = AppModules.registry
     @StateObject var tvm = ShelfStateViewModel.shared
     /// Same as the tab bar's, so a button right of the notch is as wide and as far from the next as one on the left.
     @State private var tabPadding: CGFloat = TabButton.roomiestPadding
@@ -51,13 +50,6 @@ struct BoringHeader: View {
                         OpenNotchHUD(type: $coordinator.sneakPeek.type, value: $coordinator.sneakPeek.value, icon: $coordinator.sneakPeek.icon)
                             .transition(.scale(scale: 0.8).combined(with: .opacity))
                     } else {
-                        // Modules that sit right of the notch: the tab bar on the left only has so much room.
-                        ForEach(registry.trailingModules, id: \.id) { module in
-                            let tab = NotchViews(id: module.id)
-                            trailingButton(label: module.title, icon: module.systemImage, selected: coordinator.currentView == tab) {
-                                withAnimation(.smooth) { coordinator.currentView = tab }
-                            }
-                        }
                         if Defaults[.settingsIconInNotch] {
                             trailingButton(label: String(localized: "Settings"), icon: "gear", selected: false) {
                                 DispatchQueue.main.async {

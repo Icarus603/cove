@@ -403,7 +403,6 @@ extension Notification.Name {
     static let showOnAllDisplaysChanged = Notification.Name("showOnAllDisplaysChanged")
     static let automaticallySwitchDisplayChanged = Notification.Name("automaticallySwitchDisplayChanged")
     static let expandedDragDetectionChanged = Notification.Name("expandedDragDetectionChanged")
-    static let coveQuickNoteRequested = Notification.Name("CoveQuickNoteRequested")
 }
 
 extension CGRect: @retroactive Hashable {

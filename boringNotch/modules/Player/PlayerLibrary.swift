@@ -384,6 +384,27 @@ final class PlayerLibrary: ObservableObject {
         scheduleSave()
     }
 
+    // MARK: Marks
+
+    /// A second press within a couple of seconds is the same mark.
+    func addMark(to id: UUID, at time: TimeInterval) {
+        guard let index = byID[id], !(items[index].marks ?? []).contains(where: { abs($0.time - time) < 2 }) else { return }
+        items[index].marks = ((items[index].marks ?? []) + [PlayerMark(time: time)]).sorted { $0.time < $1.time }
+        scheduleSave()
+    }
+
+    func setNote(_ note: String, ofMark mark: UUID, in id: UUID) {
+        guard let index = byID[id], let position = items[index].marks?.firstIndex(where: { $0.id == mark }) else { return }
+        items[index].marks?[position].note = note
+        scheduleSave()
+    }
+
+    func removeMark(_ mark: UUID, from id: UUID) {
+        guard let index = byID[id] else { return }
+        items[index].marks?.removeAll { $0.id == mark }
+        scheduleSave()
+    }
+
     // MARK: Playlists
 
     /// The track a playlist stopped at: the one remembered for it, or for lists played before that was kept, the member that

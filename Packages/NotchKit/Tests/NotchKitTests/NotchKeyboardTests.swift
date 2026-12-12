@@ -142,6 +142,12 @@ struct PlayerKeyTests {
         #expect(resolve(46, "m", isRepeat: true, playing) == player(.none))
     }
 
+    @Test func markNeedsATrackAndIgnoresRepeats() {
+        #expect(resolve(11, "b", [], playing) == player(.mark))
+        #expect(resolve(11, "b", isRepeat: true, playing) == player(.none))
+        #expect(resolve(11, "b", [], home) == .passThrough)
+    }
+
     @Test func fullScreenOnlyForAVideo() {
         var video = playing
         video.showingVideo = true

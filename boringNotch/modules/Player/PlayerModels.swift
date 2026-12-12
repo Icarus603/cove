@@ -29,6 +29,8 @@ struct MediaItem: Codable, Identifiable, Equatable {
     var lastPlayedAt: Date?
     var hasArtwork = false
     var fileSize: Int64 = 0
+    /// Sorted by time. Optional, so a library saved without them still reads.
+    var marks: [PlayerMark]?
 
     var url: URL { URL(fileURLWithPath: path) }
     var fileName: String { url.lastPathComponent }

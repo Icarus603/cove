@@ -5,12 +5,10 @@
 //  Created by Alexander on 2025-06-23.
 //
 
-import CoreBluetooth
 import SwiftUI
 
 enum OnboardingStep {
     case welcome
-    case bluetoothPermission
     case calendarPermission
     case remindersPermission
     case accessibilityPermission
@@ -33,31 +31,9 @@ struct OnboardingView: View {
             case .welcome:
                 WelcomeView {
                     withAnimation(.easeInOut(duration: 0.6)) {
-                        step = .bluetoothPermission
+                        step = .calendarPermission
                     }
                 }
-                .transition(.opacity)
-
-            case .bluetoothPermission:
-                PermissionRequestView(
-                    icon: Image(systemName: "dot.radiowaves.left.and.right"),
-                    title: "Enable Bluetooth Access",
-                    description: "Cove can show your Bluetooth devices with their battery, and connect or disconnect them right from the notch. Access to Bluetooth is needed for this.",
-                    privacyNote: "Cove only works with devices you have already paired. Nothing is sent anywhere.",
-                    onAllow: {
-                        Task {
-                            await requestBluetoothPermission()
-                            withAnimation(.easeInOut(duration: 0.6)) {
-                                step = .calendarPermission
-                            }
-                        }
-                    },
-                    onSkip: {
-                        withAnimation(.easeInOut(duration: 0.6)) {
-                            step = .calendarPermission
-                        }
-                    }
-                )
                 .transition(.opacity)
 
             case .calendarPermission:
@@ -175,17 +151,6 @@ struct OnboardingView: View {
     }
 
     // MARK: - Permission Request Logic
-
-    /// Asks for Bluetooth access, which shows the system's one-time prompt, and waits for the answer so the next page does not open
-    /// behind the prompt. Gives up after two minutes; the Bluetooth tab asks again, and says so, if access is still missing.
-    func requestBluetoothPermission() async {
-        guard CBManager.authorization == .notDetermined else { return }
-        let manager = CBCentralManager(delegate: nil, queue: nil, options: [CBCentralManagerOptionShowPowerAlertKey: false])
-        for _ in 0..<600 where CBManager.authorization == .notDetermined {
-            try? await Task.sleep(nanoseconds: 200_000_000)
-        }
-        withExtendedLifetime(manager) {}
-    }
 
     func requestCalendarPermission() async {
         _ = try? await calendarService.requestAccess(to: .event)

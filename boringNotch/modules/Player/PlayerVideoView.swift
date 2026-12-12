@@ -67,6 +67,7 @@ struct PlayerVideoView: View {
                 .lineLimit(1)
                 .shadow(radius: 3)
             Spacer()
+            MarkMenu(engine: engine)
             PlayerOptionsMenus(engine: engine)
             if !ui.isFullScreen {
                 PlayerIconButton(symbol: isFloating ? "rectangle.badge.arrow.down" : "arrow.up.forward.app", help: isFloating ? LocalizedStringKey("Back to the notch") : LocalizedStringKey("Pop out")) {

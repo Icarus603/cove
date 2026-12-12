@@ -38,9 +38,7 @@ struct SettingsView: View {
             ("Shelf", "Shelf", "books.vertical"),
             ("Player", "Player", "play.rectangle"),
             ("Photos", "Photos", "photo.on.rectangle"),
-            ("Notes", "Notes", "note.text"),
             ("Markets", "Markets", "chart.line.uptrend.xyaxis"),
-            ("Network", "Network", "wifi"),
         ]),
         ("Agents", [
             ("Agents", "Connections", "sparkles"),
@@ -133,12 +131,8 @@ struct SettingsView: View {
                     PlayerSettings()
                 case "Photos":
                     PhotoSettings()
-                case "Notes":
-                    NotesSettings()
                 case "Markets":
                     MarketsSettings()
-                case "Network":
-                    NetworkSettings()
                 case "Shortcuts":
                     Shortcuts()
                 case "Modules":

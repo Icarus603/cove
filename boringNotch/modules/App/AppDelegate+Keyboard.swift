@@ -2,7 +2,7 @@
 //  AppDelegate+Keyboard.swift
 //  boringNotch
 //
-//  Keyboard input for the open notch: taking and giving up key focus, the key monitor, quick note and click-outside.
+//  Keyboard input for the open notch: taking and giving up key focus, the key monitor and click-outside.
 //
 
 import AppKit
@@ -36,21 +36,6 @@ extension AppDelegate {
         }
     }
 
-    @MainActor
-    func openNotchForQuickNote() {
-        guard !onboardingActive else { return }
-        if AppModules.registry.disabledIDs.contains(NotesModule.moduleID) {
-            AppModules.setEnabled(true, id: NotesModule.moduleID)
-        }
-        coordinator.currentView = NotchViews(id: NotesModule.moduleID)
-        let target = targetScreenContext()
-        target.viewModel.open(pinned: true)
-        focusNotchWindowForKeyboard(screenUUID: target.viewModel.screenUUID)
-        let note = NotesStore.shared.newNote()
-        NotesStore.shared.pendingQuickNoteID = note.id
-        NotificationCenter.default.post(name: .coveQuickNoteRequested, object: note.id)
-    }
-
     func installNotchKeyMonitor() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -66,7 +51,6 @@ extension AppDelegate {
     func handleNotchKeyDown(_ event: NSEvent) -> NSEvent? {
         guard isAnyNotchOpen,
               NSApp.keyWindow is BoringNotchSkyLightWindow,
-              !NoteTextInputController.shared.isEditing,
               !NotchTextInputController.shared.isEditing else {
             return event
         }
@@ -137,6 +121,9 @@ extension AppDelegate {
             engine.next()
         case .previous:
             engine.previous()
+        case .mark:
+            // The list opens, so the mark just made is seen and can be named.
+            if engine.markHere(), ui.mode != .video { ui.showMarks = true }
         case .none:
             return
         }
@@ -174,7 +161,7 @@ extension AppDelegate {
                 isPinnedOpen: $0.isPinnedOpen, isPointerOver: $0.isMouseHovering(),
                 isDropTargeted: $0.anyDropZoneTargeting, isPopoverActive: $0.isBatteryPopoverActive)
         }
-        let isEditingText = NoteTextInputController.shared.isEditing || NotchTextInputController.shared.isEditing
+        let isEditingText = NotchTextInputController.shared.isEditing
         guard NotchKeyboard.shouldCloseOnOutsideClick(
             openScreens: openScreens, closeIsBlocked: SharingStateManager.shared.preventNotchClose,
             isEditingText: isEditingText) else { return }

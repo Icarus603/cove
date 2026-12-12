@@ -25,9 +25,8 @@ struct Shortcuts: View {
             }
             Section {
                 KeyboardShortcuts.Recorder("Toggle Notch Open:", name: .toggleNotchOpen)
-                KeyboardShortcuts.Recorder("Quick Note:", name: .quickNote)
             } header: {
-                Text("Notch & Notes")
+                Text("Notch")
             } footer: {
                 Text("When the notch is focused (opened by shortcut or clicked), press Esc to close, ⌘1–⌘9 and ⌘0 or ⌘[ / ⌘] to switch tabs, and Space / F / arrow keys to control video.")
                     .multilineTextAlignment(.trailing)

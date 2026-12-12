@@ -54,7 +54,9 @@ final class PlayerUI: ObservableObject {
     /// so the keyboard can bring them back too.
     @Published var controlsVisible = true
     private(set) var lastActivity = Date()
-    @Published var showQueue = false
+    /// The queue and the marks each take the library's place, one at a time.
+    @Published var showQueue = false { didSet { if showQueue { showMarks = false } } }
+    @Published var showMarks = false { didSet { if showMarks { showQueue = false } } }
     /// Which chip is selected is remembered, so the Player opens on the playlist (or All, Audio, Video) it was left on.
     @Published var filter: LibraryFilter = .all {
         didSet {

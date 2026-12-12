@@ -2,8 +2,8 @@
 //  PhotoViewer.swift
 //  boringNotch
 //
-//  One photo at a time, filling the window: arrows move through the list, pinch / + / − zoom, a drag pans a
-//  zoomed photo, double-click goes between "fit" and actual size. An info panel, a slideshow and full screen. A GIF plays.
+//  One photo at a time, filling the window: arrows move through the list, zoom and pan are `PhotoZoomView`'s.
+//  An info panel, a slideshow and full screen. A GIF plays.
 //
 
 import AppKit
@@ -64,11 +64,7 @@ struct PhotoViewer: View {
 
     @State private var photo: Photo?
     @State private var image: NSImage?
-    @State private var isFullResolution = false
-    @State private var scale: CGFloat = 1
-    @State private var pinchStart: CGFloat?
-    @State private var offset: CGSize = .zero
-    @State private var dragStart: CGSize?
+    @State private var zoomer = PhotoZoomController()
     @State private var showInfo = false
     @State private var albumNames: [String] = []
     @State private var container: CGSize = .zero
@@ -88,9 +84,6 @@ struct PhotoViewer: View {
                         .onAppear { container = geo.size }
                         .onChange(of: geo.size) { _, size in container = size }
                 }
-                .background(ChartInput(
-                    onScroll: { dx, dy, _ in handleScroll(dx: dx, dy: dy) },
-                    onMagnify: { magnification in zoom(to: scale * (1 + magnification)) }))
 
                 VStack(spacing: 0) {
                     topBar
@@ -139,29 +132,12 @@ struct PhotoViewer: View {
     private var content: some View {
         if isGIF, let photo {
             AnimatedImageView(url: photo.url)
-        } else if let image {
-            Image(nsImage: image)
-                .resizable()
-                .scaledToFit()
-                .scaleEffect(scale)
-                .offset(offset)
-                .gesture(
-                    DragGesture()
-                        .onChanged { drag in
-                            guard scale > 1.01 else { return }
-                            let start = dragStart ?? offset
-                            dragStart = start
-                            offset = CGSize(width: start.width + drag.translation.width, height: start.height + drag.translation.height)
-                        }
-                        .onEnded { _ in dragStart = nil })
-                .simultaneousGesture(MagnifyGesture()
-                    .onChanged { value in
-                        let start = pinchStart ?? scale
-                        pinchStart = start
-                        zoom(to: start * value.magnification)
-                    }
-                    .onEnded { _ in pinchStart = nil })
-                .onTapGesture(count: 2) { toggleActualSize() }
+        } else if let photo, let preview = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            PhotoZoomView(url: photo.url,
+                          pixelSize: photo.width > 0 && photo.height > 0 ? CGSize(width: photo.width, height: photo.height)
+                                                                          : CGSize(width: preview.width, height: preview.height),
+                          preview: preview, controller: zoomer)
+                .id(photo.id)
         } else if photo?.isMissing == true {
             VStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 32)).foregroundStyle(Color.coveWarning)
@@ -174,9 +150,10 @@ struct PhotoViewer: View {
 
     private func load() async {
         guard let id = model.viewing else { return }
-        scale = 1; offset = .zero; isFullResolution = false; pinchStart = nil
-        photo = await library.photo(id)
-        if let cached = PhotoImageCache.shared.image(id) { image = cached } else { image = library.thumbnails.cached(id) }
+        let next = await library.photo(id)
+        // Together, so the outgoing photo's picture is never laid out at the incoming one's size.
+        photo = next
+        image = PhotoImageCache.shared.image(id) ?? library.thumbnails.cached(id)
         guard let photo, !photo.isMissing else { image = nil; return }
         refreshAlbumNames(for: id)
         if !isGIF {
@@ -205,37 +182,6 @@ struct PhotoViewer: View {
         }
     }
 
-    // MARK: Zoom
-
-    /// Points per pixel when the picture is fitted to the window.
-    private var fitFactor: CGFloat {
-        guard let photo, photo.width > 0, photo.height > 0, container.width > 0 else { return 1 }
-        return min(container.width / CGFloat(photo.width), container.height / CGFloat(photo.height))
-    }
-
-    private func zoom(to proposed: CGFloat) {
-        scale = min(max(proposed, 1), 10)
-        if scale <= 1.01 { scale = 1; offset = .zero }
-        if scale > 1.6, !isFullResolution, let photo, !isGIF {
-            isFullResolution = true
-            let id = photo.id
-            Task {
-                if let full = await library.image(at: photo.url, maxPixel: min(max(photo.width, photo.height), 9000)), model.viewing == id { image = full }
-            }
-        }
-    }
-
-    private func toggleActualSize() {
-        if scale > 1.01 { zoom(to: 1) } else { zoom(to: max(1 / max(fitFactor, 0.001), 2)) }
-    }
-
-    /// Two-finger scrolling pans a zoomed photo and does nothing at fit size: it never changes the photo (that is for the arrows, the
-    /// keys and the buttons).
-    private func handleScroll(dx: CGFloat, dy: CGFloat) {
-        guard model.editing == nil, scale > 1.01 else { return }
-        offset = CGSize(width: offset.width + dx, height: offset.height + dy)
-    }
-
     // MARK: Keys
 
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
@@ -244,7 +190,7 @@ struct PhotoViewer: View {
         case .leftArrow: model.step(-1); model.restartSlideshowTimer(); return .handled
         case .rightArrow: model.step(1); model.restartSlideshowTimer(); return .handled
         case .escape:
-            if scale > 1.01 { zoom(to: 1) } else { model.closeViewer() }
+            if zoomer.isZoomed { zoomer.fit() } else { model.closeViewer() }
             return .handled
         default: break
         }
@@ -252,10 +198,10 @@ struct PhotoViewer: View {
         case "i": showInfo.toggle(); return .handled
         case "e": if canEdit, let id = model.viewing { model.edit(id) }; return .handled
         case "f": PhotoWindowController.shared.toggleFullScreen(); return .handled
-        case "+", "=": zoom(to: scale * 1.25); return .handled
-        case "-": zoom(to: scale / 1.25); return .handled
-        case "0": zoom(to: 1); return .handled
-        case "1": zoom(to: max(1 / max(fitFactor, 0.001), 1)); return .handled
+        case "+", "=": zoomer.zoom(by: 1.25); return .handled
+        case "-": zoomer.zoom(by: 0.8); return .handled
+        case "0": zoomer.fit(); return .handled
+        case "1": zoomer.actualSize(); return .handled
         default: return .ignored
         }
     }

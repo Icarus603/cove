@@ -61,6 +61,7 @@ public enum PlayerKeyCommand: Equatable, Sendable {
     case showVideo
     case next
     case previous
+    case mark
     /// The key belongs to the player but there is nothing to do (a held-down key, say); eat it so it does not beep.
     case none
 }
@@ -133,6 +134,8 @@ public enum NotchKeyboard {
         }
 
         switch characters?.lowercased() {
+        case "b":
+            if context.hasCurrentMedia { return .perform(.player(isRepeat ? .none : .mark)) }
         case "m":
             return .perform(.player(isRepeat ? .none : .toggleMute))
         case "f":
