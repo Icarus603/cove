@@ -119,6 +119,7 @@ final class PlayerEngine: ObservableObject {
         stateLog.append(String(format: "%.2f %@ -> %@ (%@) item=%@", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000), "\(state)", "\(new)", reason, current?.title ?? "-"))
         if stateLog.count > 14 { stateLog.removeFirst(stateLog.count - 14) }
         state = new
+        ExclusivePlayback.shared.player(isPlaying: new == .playing)
     }
 
     // MARK: Starting playback
@@ -182,7 +183,6 @@ final class PlayerEngine: ObservableObject {
             }
             return
         }
-        pauseExternalMediaIfPlaying()
         player.defaultRate = rate
         player.rate = rate
         setState(.playing, "resumePlayback()")
@@ -364,7 +364,6 @@ final class PlayerEngine: ObservableObject {
         let finish = { [weak self] in
             guard let self, self.current?.id == id else { return }
             if go {
-                self.pauseExternalMediaIfPlaying()
                 self.player.defaultRate = self.rate
                 self.player.play()
                 self.player.rate = self.rate
@@ -417,7 +416,6 @@ final class PlayerEngine: ObservableObject {
         if target == id {
             seek(to: 0)
             library.recordPosition(id, 0)
-            pauseExternalMediaIfPlaying()
             player.play(); player.rate = rate
             setState(.playing, "repeat one")
             publishNowPlayingInfo(isPlaying: true)
@@ -451,18 +449,6 @@ final class PlayerEngine: ObservableObject {
     }
 
     // MARK: System Now Playing & Media Keys
-
-    private func pauseExternalMediaIfPlaying() {
-        guard MusicManager.shared.isPlaying else { return }
-        let externalBundle = MusicManager.shared.bundleIdentifier?.lowercased() ?? ""
-        if externalBundle == "com.spotify.client" {
-            MusicManager.shared.isPlaying = false
-            Task { await SpotifyController().pause() }
-        } else if externalBundle == "com.apple.music" {
-            MusicManager.shared.isPlaying = false
-            Task { await AppleMusicController().pause() }
-        }
-    }
 
     private func installRemoteCommandsIfNeeded() {
         guard !remoteCommandsInstalled else { return }

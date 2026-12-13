@@ -2,9 +2,10 @@
 //  MediaAutomation.swift
 //  boringNotch
 //
-//  Spotify and Music will not seek over MediaRemote, so seeking them needs macOS Automation access to the app. The system
-//  prompt is raised here, the moment one of them becomes the playing source, never in the middle of a drag on the progress bar.
-//  A seek without the grant falls back to MediaRemote instead of asking.
+//  Spotify and Music will not seek over MediaRemote, and pausing an app that is no longer the now-playing one only works
+//  through scripting, so both need macOS Automation access. The system prompt is raised here, the moment such an app becomes
+//  the playing source, never in the middle of a drag on the progress bar. A seek without the grant falls back to MediaRemote
+//  instead of asking.
 //
 
 import AppKit
@@ -32,7 +33,7 @@ enum MediaAutomation {
 
     /// Raises the one-time system prompt if the app is running and the question was never answered.
     static func requestIfNeeded(_ bundleID: String?) {
-        guard let bundleID, scriptName(for: bundleID) != nil,
+        guard let bundleID = bundleID.flatMap(ExclusivePlayback.scriptTarget(for:)),
               NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == bundleID }) else { return }
         DispatchQueue.global(qos: .utility).async {
             if status(for: bundleID, ask: false) == OSStatus(errAEEventWouldRequireUserConsent) {

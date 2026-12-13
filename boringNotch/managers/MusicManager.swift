@@ -316,6 +316,8 @@ class MusicManager: ObservableObject {
         }
         
         if timeChanged || playbackRateChanged { self.timestampDate = state.lastUpdated }
+
+        ExclusivePlayback.shared.external(state.bundleIdentifier, isPlaying: state.isPlaying)
     }
 
     func toggleFavoriteTrack() {
