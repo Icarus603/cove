@@ -2,10 +2,9 @@
 //  ModulesSettings.swift
 //  boringNotch
 //
-//  Settings pages for notch tabs and coding agents.
+//  Settings pages for notch tabs.
 //
 
-import AgentHub
 import NotchKit
 import SwiftUI
 
@@ -34,28 +33,5 @@ struct ModulesSettings: View {
             }
         }
         .formStyle(.grouped)
-    }
-}
-
-struct AgentsSettings: View {
-    var body: some View {
-        AgentSettingsView()
-    }
-}
-
-/// The agents' settings pages beyond the main one, each reached from its own sidebar row.
-struct AgentSettingsPage: View {
-    let id: String
-
-    var body: some View {
-        switch id {
-        case "AgentDisplay": AgentAppearanceSettingsView()
-        case "AgentMascots": AgentMascotSettingsView()
-        case "AgentSound": AgentSoundSettingsView()
-        case "AgentAutomation": AgentAutomationSettingsView()
-        case "AgentRemote": AgentRemoteSettingsView()
-        case "AgentBuddy": AgentBuddySettingsView()
-        default: AgentHooksSettingsView()
-        }
     }
 }

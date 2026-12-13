@@ -51,36 +51,11 @@ struct ContentView: View {
         )
     }
 
-    @ObservedObject private var agentBar = AppModules.barState
     @ObservedObject private var playerMini = PlayerMiniState.shared
 
-    /// CodeIsland's collapsed bar (mascot beside the notch) shows while agents work or wait, and while
-    /// nothing else (music) is using the closed notch.
-    private var agentBarShown: Bool {
-        guard vm.notchState == .closed, !vm.hideOnClosed else { return false }
-        _ = agentBar // redraw when the collapsed bar appears, goes busy or leaves
-        return AppModules.agentBarShown(
-            musicActive: musicManager.isPlaying || !musicManager.isPlayerIdle,
-            musicLiveActivityEnabled: coordinator.musicLiveActivityEnabled
-        )
-    }
-
-    /// The Player's mini bar shows while something plays, unless an agent is working or waiting (that takes the room).
+    /// The Player's mini bar shows while something plays.
     private var playerBarShown: Bool {
-        guard vm.notchState == .closed, !vm.hideOnClosed, playerMini.visible else { return false }
-        return !AppModules.agents.isCompactBarBusy
-    }
-
-    @ViewBuilder
-    private func agentCompactBar() -> some View {
-        let screen = vm.screenUUID.flatMap { NSScreen.screen(withUUID: $0) } ?? NSScreen.main
-        AppModules.agents.makeCompactBar(
-            notchWidth: vm.closedNotchSize.width,
-            notchHeight: vm.effectiveClosedNotchHeight,
-            screenWidth: screen?.frame.width ?? 1440,
-            hasNotch: (screen?.safeAreaInsets.top ?? 0) > 0
-        )
-        .transition(.opacity)
+        vm.notchState == .closed && !vm.hideOnClosed && playerMini.visible
     }
 
     private var computedChinWidth: CGFloat {
@@ -206,9 +181,6 @@ struct ContentView: View {
         }
         .padding(.bottom, 8)
         .overlay(alignment: .top) {
-            if vm.notchState == .closed {
-                ClosedAccessoryBar(notchWidth: vm.closedNotchSize.width, height: vm.closedNotchSize.height)
-            }
         }
         // The window is big enough for the largest open tab (games), but anything laid out with Spacers while the notch
         // is closed (the first-launch welcome) must not stretch to fill it: it keeps the original height.
@@ -296,8 +268,6 @@ struct ContentView: View {
                               .transition(.opacity)
                       } else if playerBarShown {
                           PlayerMiniBar(notchWidth: vm.closedNotchSize.width, notchHeight: vm.effectiveClosedNotchHeight)
-                      } else if agentBarShown {
-                          agentCompactBar()
                       } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music) && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle) && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed {
                           MusicLiveActivity()
                               .frame(alignment: .center)

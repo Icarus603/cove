@@ -126,18 +126,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
 
 
-    /// The pointer is over the notch window, so closing it would be rude.
-    var isPointerOverNotch: Bool {
-        let location = NSEvent.mouseLocation
-        return NSApp.windows.contains { $0 is BoringNotchSkyLightWindow && $0.frame.contains(location) }
-    }
-
     var isAnyNotchOpen: Bool {
         vm.notchState == .open || viewModels.values.contains { $0.notchState == .open }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        AppModules.shutdown()
         ScreenshotShelfWatcher.shared.restoreSystemSettings()
         NotificationCenter.default.removeObserver(self)
         if let observer = screenLockedObserver {
@@ -179,8 +172,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         AppDelegate.current = self
         AccentSelection.install()
         NotchScrollElasticity.install()
-        // Agents must be listening for hooks from launch, not from the first time the notch opens.
         AppModules.bootstrap()
+        DispatchQueue.global(qos: .utility).async { RemovedAgentsCleanup.runIfNeeded() }
         ScreenshotShelfWatcher.shared.apply()
         installNotchKeyMonitor()
         installOutsideClickMonitor()
