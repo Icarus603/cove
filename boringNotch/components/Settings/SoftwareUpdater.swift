@@ -58,6 +58,9 @@ struct UpdaterSettingsView: View {
                 .onChange(of: automaticallyDownloadsUpdates) { _, newValue in
                     updater.automaticallyDownloadsUpdates = newValue
                 }
+
+            // A row of the page, never a toolbar item: SwiftUI takes the whole window toolbar with it when such a page is left.
+            CheckForUpdatesView(updater: updater)
         } header: {
             HStack {
                 Text("Software updates")
