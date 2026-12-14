@@ -221,6 +221,14 @@ struct ContentView: View {
         }
     }
 
+    private var batteryStatusLabel: some View {
+        Text(batteryModel.statusText)
+            .font(.subheadline)
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .fixedSize()
+    }
+
     @ViewBuilder
     func NotchLayout() -> some View {
         VStack(alignment: .leading) {
@@ -239,18 +247,19 @@ struct ContentView: View {
                     if coordinator.expandingView.type == .battery && coordinator.expandingView.show
                         && vm.notchState == .closed && Defaults[.showPowerStatusNotifications]
                     {
+                        // Both sides are equally wide, so the middle gap stays on the physical notch.
                         HStack(spacing: 0) {
-                            HStack {
-                                Text(batteryModel.statusText)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.white)
+                            ZStack(alignment: .leading) {
+                                Color.clear.frame(width: 76, height: 0)
+                                batteryStatusLabel
                             }
 
                             Rectangle()
                                 .fill(.black)
                                 .frame(width: vm.closedNotchSize.width + 10)
 
-                            HStack {
+                            ZStack(alignment: .trailing) {
+                                batteryStatusLabel.hidden()
                                 BoringBatteryView(
                                     batteryWidth: 30,
                                     isCharging: batteryModel.isCharging,
@@ -259,8 +268,8 @@ struct ContentView: View {
                                     levelBattery: batteryModel.levelBattery,
                                     isForNotification: true
                                 )
+                                .frame(width: 76, alignment: .trailing)
                             }
-                            .frame(width: 76, alignment: .trailing)
                         }
                         .frame(height: vm.effectiveClosedNotchHeight, alignment: .center)
                       } else if coordinator.sneakPeek.show && Defaults[.inlineHUD] && (coordinator.sneakPeek.type != .music) && (coordinator.sneakPeek.type != .battery) && vm.notchState == .closed {
