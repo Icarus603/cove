@@ -39,6 +39,8 @@ final class ShelfStateViewModel: ObservableObject {
         var seen = Set(items.map(\.identityKey))
         var batch = newItems.filter { seen.insert($0.identityKey).inserted }
         guard !batch.isEmpty else { return }
+        // A file dragged back in stays.
+        for url in batch.compactMap(\.URL) where url.isFileURL { ScreenshotLocation.unmarkRemoved(url) }
         let now = Date()
         var rest = items
         var id = UUID()
@@ -60,17 +62,12 @@ final class ShelfStateViewModel: ObservableObject {
         items = batch + rest
     }
 
-    /// - Parameter deleteFileAfter: for an item whose file was just dragged out, the delay before its temporary file is deleted.
-    ///   The receiving app may read the file well after the drop (a browser, a chat app), so deleting at once leaves it a file that
-    ///   no longer exists.
-    func remove(_ item: ShelfItem, deleteFileAfter delay: TimeInterval? = nil) {
-        if let delay {
-            let leftover = item
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(delay))
-                leftover.cleanupStoredData()
-            }
-        } else {
+    /// - Parameter handedOff: the file was just dragged out; its temporary copy is kept for a while for the receiving app.
+    func remove(_ item: ShelfItem, handedOff: Bool = false) {
+        if handedOff, let url = item.URL, url.isFileURL, item.isTemporary || ScreenshotLocation.isManaged(url) {
+            ScreenshotLocation.markRemoved(url)
+            ScreenshotShelfWatcher.shared.delete(url, after: ScreenshotLocation.handoffTime)
+        } else if !handedOff {
             item.cleanupStoredData()
         }
         items.removeAll { $0.id == item.id }

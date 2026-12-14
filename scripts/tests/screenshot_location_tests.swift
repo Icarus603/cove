@@ -31,5 +31,14 @@ check("one with only .DS_Store is too", ScreenshotLocation.isEmptyTemporaryLefto
 check("a temporary folder that holds files is not", !ScreenshotLocation.isEmptyTemporaryLeftover(name: "NSIRD_Pages_a6AzKp", contents: ["Draft.pages"]))
 check("an empty folder of the user's is not", !ScreenshotLocation.isEmptyTemporaryLeftover(name: "Notes", contents: []))
 
+let shot = FileManager.default.temporaryDirectory.appendingPathComponent("cove-marker-\(UUID().uuidString).png")
+FileManager.default.createFile(atPath: shot.path, contents: Data([1]))
+check("a new file is not marked removed", ScreenshotLocation.removedAt(shot) == nil)
+ScreenshotLocation.markRemoved(shot, at: now)
+check("a removed file remembers when", ScreenshotLocation.removedAt(shot).map { abs($0.timeIntervalSince(now)) < 0.001 } == true)
+ScreenshotLocation.unmarkRemoved(shot)
+check("one put back is not marked", ScreenshotLocation.removedAt(shot) == nil)
+try? FileManager.default.removeItem(at: shot)
+
 if failures > 0 { print("\(failures) failed"); exit(1) }
 print("all passed")

@@ -184,8 +184,8 @@ struct ShelfItem: Identifiable, Codable, Equatable, Sendable {
         
         let url = context.url
         
-        // Handle temporary files
-        if isTemporary {
+        // Temporary files, and anything in the screenshot folder however it got on the shelf, go with their item.
+        if isTemporary || ScreenshotLocation.isManaged(url) {
             TemporaryFileStorageService.shared.removeTemporaryFileIfNeeded(at: url)
             return
         }

@@ -15,6 +15,33 @@ enum ScreenshotLocation {
             .appendingPathComponent("Cove/Screenshots", isDirectory: true)
     }
 
+    static func isManaged(_ url: URL) -> Bool {
+        url.standardizedFileURL.path.hasPrefix(managedFolder.standardizedFileURL.path + "/")
+    }
+
+    /// How long a file dragged off the shelf is kept: the receiving app may read it well after the drop.
+    static let handoffTime: TimeInterval = 300
+
+    /// A file that left the shelf but is still on disk carries the time it left, so that no later look, in this run or the
+    /// next, puts it back.
+    private static let removedAttribute = "app.cove.shelf.removed"
+
+    static func markRemoved(_ url: URL, at date: Date = Date()) {
+        var stamp = date.timeIntervalSince1970
+        setxattr(url.path, removedAttribute, &stamp, MemoryLayout<TimeInterval>.size, 0, 0)
+    }
+
+    static func unmarkRemoved(_ url: URL) {
+        removexattr(url.path, removedAttribute, 0)
+    }
+
+    static func removedAt(_ url: URL) -> Date? {
+        var stamp: TimeInterval = 0
+        let size = MemoryLayout<TimeInterval>.size
+        guard getxattr(url.path, removedAttribute, &stamp, size, 0, 0) == size else { return nil }
+        return Date(timeIntervalSince1970: stamp)
+    }
+
     /// Hidden names are the system's half-written files; they are never taken.
     static func isCandidate(name: String) -> Bool {
         !name.isEmpty && !name.hasPrefix(".") && !name.hasSuffix(".tmp") && !name.hasSuffix(".part")

@@ -187,8 +187,8 @@ final class SpotifyWebAPI: ObservableObject {
                     let items = URLComponents(string: "http://127.0.0.1" + target)?.queryItems ?? []
                     func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
                     let ok = target.hasPrefix("/callback") && value("state") == state && value("code") != nil
-                    let page = ok ? "Cove is connected to Spotify. You can close this tab."
-                                  : "Cove could not connect to Spotify. You can close this tab and try again."
+                    let page = ok ? String(localized: "Cove is connected to Spotify. You can close this tab.")
+                                  : String(localized: "Cove could not connect to Spotify. You can close this tab and try again.")
                     let body = "<!doctype html><meta charset=utf-8><title>Cove</title><body style=\"font:16px -apple-system;padding:3em\">\(page)</body>"
                     let reply = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
                     connection.send(content: reply.data(using: .utf8), completion: .contentProcessed { _ in connection.cancel() })

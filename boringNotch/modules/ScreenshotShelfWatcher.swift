@@ -151,6 +151,10 @@ final class ScreenshotShelfWatcher {
         for url in urls where ScreenshotLocation.isCandidate(name: url.lastPathComponent) {
             let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .isRegularFileKey])
             guard values?.isRegularFile == true else { continue }
+            if let removed = ScreenshotLocation.removedAt(url) {
+                delete(url, after: removed.addingTimeInterval(ScreenshotLocation.handoffTime).timeIntervalSinceNow)
+                continue
+            }
             guard ScreenshotLocation.isSettled(modified: values?.contentModificationDate) else { unsettled = true; continue }
             guard let bookmark = try? Bookmark(url: url) else {
                 Log.notice("screenshots: no bookmark could be made for \(url.lastPathComponent)")
@@ -163,6 +167,15 @@ final class ScreenshotShelfWatcher {
         ShelfStateViewModel.shared.add(added, screenshots: true)   // already shelved files are skipped there
         if ShelfStateViewModel.shared.items.count > before { lastShelved = Date() }
         if unsettled { scheduleScan() }
+    }
+
+    /// Deletes a file that has left the shelf once its time is up, unless it has been put back meanwhile.
+    func delete(_ url: URL, after delay: TimeInterval) {
+        Task { @MainActor in
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            guard ScreenshotLocation.removedAt(url) != nil else { return }
+            TemporaryFileStorageService.shared.removeTemporaryFileIfNeeded(at: url)
+        }
     }
 
     private static func read(_ key: String) -> Any? {
