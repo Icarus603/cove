@@ -12,7 +12,7 @@ Cove is a macOS 14+ (Apple Silicon) menu-bar app that turns the notch into a tab
 - Logic tests that compile a single source file with its checks, no Xcode: `scripts/test-player.sh` (`PlayQueue.swift`), `scripts/test-indicators.sh` (Markets `Indicators.swift`), `scripts/test-candle-interval.sh` (`CandleInterval.swift`, run in three time zones). `scripts/test-playback-rule.sh` (`PlaybackRule.swift`, which source gets paused when another starts). `scripts/test-screenshots.sh` (screenshot folder and freshness rules), `scripts/test-agent-cleanup.sh` (`RemovedAgentsCleanup.swift`, the one-time removal of the old Agents hooks). The test sources live in `scripts/tests/` and are copied to `main.swift` for compilation.
 - `scripts/check-accent.sh` fails on any use of the system accent colour (`controlAccentColor`, `Color.accentColor`, …) and on window roots without `.coveAccent()`. Use `Color.effectiveAccent` / `NSColor.effectiveAccent`, and put `.coveAccent()` on the root of every new window or panel.
 - `scripts/shots.sh [Tab,Tab]` runs a Debug build and writes real screen captures to `build/shots` (needs Screen Recording; `COVE_SHOT_*` env vars select scenarios). Prefer headless tests first and avoid looping on-screen runs.
-- Release only through `scripts/release.sh <version> "<summary>" [notes file]`: it must run on `main` with a clean tree, runs the accent check and NotchKit tests, then builds, signs, tags, pushes and publishes. Never force-push a tag.
+- Release only through `scripts/release.sh <version> "<summary>" [notes file]`: it must run on `main` with a clean tree, runs the accent check, NotchKit tests and `scripts/test-*.sh`, then builds, signs, tags, pushes and publishes. Never force-push a tag.
 
 ## Architecture
 

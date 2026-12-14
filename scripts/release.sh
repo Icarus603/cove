@@ -15,6 +15,7 @@ TAG="v$VERSION"
 scripts/check-accent.sh
 # Nothing is committed, built or tagged while a test is failing.
 swift test --package-path Packages/NotchKit 2>&1 | tail -4
+for test in scripts/test-*.sh; do "$test"; done
 
 # 1. Everything that has changed goes into one commit, before the build.
 git add -A

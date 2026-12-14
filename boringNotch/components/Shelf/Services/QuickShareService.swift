@@ -52,11 +52,16 @@ class QuickShareService: ObservableObject {
 
         let services = await finder.findApplicableServices(for: testItems)
 
+        // The picker hands out services whose images have no representations, so the icons are looked up by title.
+        // The (deprecated) list leaves Mail out; it is added by name.
+        let listed = NSSharingService.sharingServices(forItems: testItems) + [NSSharingService(named: .composeEmail)].compactMap { $0 }
+        let icons = Dictionary(listed.map { ($0.title, $0.image) }, uniquingKeysWith: { first, _ in first })
+
         var providers: [QuickShareProvider] = []
 
         for svc in services {
             let title = svc.title
-            let imgData = svc.image.tiffRepresentation
+            let imgData = Self.iconData(svc.image.representations.isEmpty ? icons[title] : svc.image)
             let supportsRawText = svc.canPerform(withItems: ["Test Text"])
             let provider = QuickShareProvider(id: title, imageData: imgData, supportsRawText: supportsRawText)
             if !providers.contains(provider) {
@@ -78,6 +83,23 @@ class QuickShareService: ObservableObject {
 
     }
     
+    /// The icon at the size the share tile draws it (34 pt at 2x). A service icon can carry representations up to 2048 px,
+    /// which `tiffRepresentation` would all encode. Nil when there is nothing to draw, so the tile shows its own symbol.
+    private static func iconData(_ image: NSImage?) -> Data? {
+        let pixels = 68
+        guard let image, !image.representations.isEmpty,
+              let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8,
+                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = context
+        context.imageInterpolation = .high
+        image.draw(in: NSRect(x: 0, y: 0, width: pixels, height: pixels))
+        return rep.representation(using: .png, properties: [:])
+    }
+
     // MARK: - File Picker
     @MainActor
     func showFilePicker(for provider: QuickShareProvider, from view: NSView?) async {
