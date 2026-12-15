@@ -155,7 +155,7 @@ final class PhotoZoomScrollView: NSScrollView {
         preview = image
         canvas.base.contents = image
         // A very large picture takes a second or two to decode: started on opening, it is ready by the first zoom.
-        if pixelSize.width * pixelSize.height > 40_000_000, CGFloat(image.width) < pixelSize.width { decodeFull() }
+        if pixelSize.width * pixelSize.height > 4_000_000, CGFloat(image.width) < pixelSize.width { decodeFull() }
         refine()
     }
 
@@ -232,8 +232,8 @@ final class PhotoZoomScrollView: NSScrollView {
 
     @objc private func viewportMoved() { refine() }
 
-    /// A move at the same zoom draws the missing tiles at once; a new zoom waits for it to hold still, the tiles already
-    /// drawn scaling with the picture meanwhile.
+    /// A move at the same zoom draws the missing tiles at once; a new zoom is drawn at once too, then no more often than
+    /// every 80 ms, the tiles already drawn scaling with the picture meanwhile.
     private func refine() {
         pending?.cancel()
         pending = nil
@@ -244,12 +244,18 @@ final class PhotoZoomScrollView: NSScrollView {
         guard let full else { return decodeFull() }
         let next = min(wanted * pixelSize.width / CGFloat(full.width), 1)
         guard abs(next - level) > next * 0.001 else { return fillTiles() }
+        // The first change of a zoom draws at once; while it keeps changing, at most one redraw every 80 ms.
+        let wait = max(0, 0.08 - (CACurrentMediaTime() - lastRedraw))
+        guard wait > 0 else { return redraw(at: next) }
         let work = DispatchWorkItem { [weak self] in self?.redraw(at: next) }
         pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
     }
 
+    private var lastRedraw: CFTimeInterval = 0
+
     private func redraw(at next: CGFloat) {
+        lastRedraw = CACurrentMediaTime()
         rendering?.cancel()
         rendering = nil
         outgoing += tiles.values
