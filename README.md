@@ -210,15 +210,15 @@ docs/                     README images
 
 ## Releasing
 
+One command, run on `main`. It runs the checks, commits what has changed, bumps the version and build number, builds and signs, then
+tags, pushes and publishes.
+
 ```bash
-scripts/package.sh                 # Release build, signed, build/Cove.dmg
-scripts/make-appcast.sh 1.0.0      # build/appcast.xml, signed with the Sparkle key in your Keychain
-gh release create v1.0.0 build/Cove.dmg build/appcast.xml --title "Cove 1.0.0"
+scripts/release.sh 1.0.0 "One-line summary"   # optional third argument: a release notes file
 ```
 
 The update feed is `releases/latest/download/appcast.xml`, so every release uploads both files. Keep the Sparkle private key:
-losing it means installed copies can no longer verify updates. Bump `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` before
-each release.
+losing it means installed copies can no longer verify updates.
 
 ## License
 

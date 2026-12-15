@@ -4,8 +4,8 @@
 //
 //  A still picture in a native scroll view: pinch zooms about the pointer, two fingers pan with momentum, a drag pans,
 //  double-click goes between "fit" and actual size. A screen-sized decode is always shown; once the zoom asks for more
-//  than it holds, the file is decoded in full and the part in view is redrawn from it, so the picture stays sharp at any
-//  size without handing the whole bitmap to the layer tree.
+//  than it holds, the file is decoded in full and tiles around the part in view are drawn from it, also while it moves, so
+//  the picture stays sharp at any size without handing the whole bitmap to the layer tree.
 //
 
 import AppKit
@@ -77,18 +77,18 @@ private final class CenteringClipView: NSClipView {
 /// The document: one point per pixel of the picture, so the scroll view's magnification is points per pixel.
 private final class PhotoCanvas: NSView {
     let base = CALayer()
+    /// Holds the sharp tiles, over the preview.
     let sharp = CALayer()
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        for picture in [base, sharp] {
-            picture.minificationFilter = .trilinear
-            picture.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull()]
-            layer?.addSublayer(picture)
-        }
+        base.minificationFilter = .trilinear
+        base.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        sharp.actions = ["sublayers": NSNull()]
+        layer?.addSublayer(base)
+        layer?.addSublayer(sharp)
         base.frame = bounds
-        sharp.isHidden = true
     }
 
     required init?(coder: NSCoder) { nil }
@@ -116,6 +116,11 @@ final class PhotoZoomScrollView: NSScrollView {
     private var decoding: Task<Void, Never>?
     private var rendering: Task<Void, Never>?
     private var pending: DispatchWorkItem?
+    private var tiles: [TileKey: CALayer] = [:]
+    /// Tiles of the zoom before this one, shown until the new ones cover the view.
+    private var outgoing: [CALayer] = []
+    /// Screen pixels per file pixel the tiles are drawn at; 0 with none.
+    private var level: CGFloat = 0
     /// The picture follows the window's size until the user zooms in.
     private(set) var isFitted = true
 
@@ -149,7 +154,9 @@ final class PhotoZoomScrollView: NSScrollView {
         guard image !== preview else { return }
         preview = image
         canvas.base.contents = image
-        scheduleRefine()
+        // A very large picture takes a second or two to decode: started on opening, it is ready by the first zoom.
+        if pixelSize.width * pixelSize.height > 40_000_000, CGFloat(image.width) < pixelSize.width { decodeFull() }
+        refine()
     }
 
     // MARK: Zoom
@@ -170,7 +177,7 @@ final class PhotoZoomScrollView: NSScrollView {
         minMagnification = fitted
         maxMagnification = max(fitted * 10, 4 / backing)
         if isFitted { magnification = fitted }
-        scheduleRefine()
+        refine()
     }
 
     func fit(animated: Bool) {
@@ -220,43 +227,44 @@ final class PhotoZoomScrollView: NSScrollView {
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        scheduleRefine()
+        refine()
     }
 
-    @objc private func viewportMoved() { scheduleRefine() }
+    @objc private func viewportMoved() { refine() }
 
-    /// Waits for the view to hold still; while it moves, what is already drawn moves and scales with it.
-    private func scheduleRefine() {
+    /// A move at the same zoom draws the missing tiles at once; a new zoom waits for it to hold still, the tiles already
+    /// drawn scaling with the picture meanwhile.
+    private func refine() {
         pending?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.refine() }
+        pending = nil
+        guard let preview, pixelSize.width > 0 else { return }
+        // Screen pixels wanted for each pixel of the picture, against what the preview holds.
+        let wanted = magnification * backing
+        guard wanted > CGFloat(preview.width) / pixelSize.width * 1.01 else { return removeTiles() }
+        guard let full else { return decodeFull() }
+        let next = min(wanted * pixelSize.width / CGFloat(full.width), 1)
+        guard abs(next - level) > next * 0.001 else { return fillTiles() }
+        let work = DispatchWorkItem { [weak self] in self?.redraw(at: next) }
         pending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
     }
 
-    private func refine() {
-        guard let preview, pixelSize.width > 0 else { return }
-        // Screen pixels wanted for each pixel of the picture, against what the preview holds.
-        let wanted = magnification * backing
-        guard wanted > CGFloat(preview.width) / pixelSize.width * 1.01 else {
-            canvas.sharp.isHidden = true
-            canvas.sharp.contents = nil
-            return
-        }
-        guard let full else { return decodeFull() }
-        let seen = contentView.bounds
-        let region = seen.insetBy(dx: -seen.width / 4, dy: -seen.height / 4).intersection(canvas.bounds).integral
-        guard !region.isEmpty else { return }
-        let size = pixelSize
+    private func redraw(at next: CGFloat) {
         rendering?.cancel()
-        rendering = Task { [weak self] in
-            let drawn = await Task.detached(priority: .userInitiated) {
-                PhotoZoomScrollView.draw(full, region: region, of: size, scale: wanted)
-            }.value
-            guard !Task.isCancelled, let self, let drawn else { return }
-            self.canvas.sharp.frame = region
-            self.canvas.sharp.contents = drawn
-            self.canvas.sharp.isHidden = false
-        }
+        rendering = nil
+        outgoing += tiles.values
+        tiles = [:]
+        level = next
+        fillTiles()
+    }
+
+    private func removeTiles() {
+        rendering?.cancel()
+        rendering = nil
+        (outgoing + tiles.values).forEach { $0.removeFromSuperlayer() }
+        outgoing = []
+        tiles = [:]
+        level = 0
     }
 
     private func decodeFull() {
@@ -270,16 +278,96 @@ final class PhotoZoomScrollView: NSScrollView {
         }
     }
 
-    /// `region` (points of the canvas, origin at the bottom) cut out of the full picture at `scale` screen pixels per
-    /// picture pixel, never more pixels than the file has.
-    nonisolated static func draw(_ full: CGImage, region: CGRect, of size: CGSize, scale: CGFloat) -> CGImage? {
-        let ratio = CGFloat(full.width) / size.width
-        let source = CGRect(x: region.minX * ratio, y: (size.height - region.maxY) * ratio,
-                            width: region.width * ratio, height: region.height * ratio).integral
+    // MARK: Tiles
+
+    private struct TileKey: Hashable { let column: Int, row: Int }
+
+    /// Screen pixels along a tile's side.
+    private static let tileSide: CGFloat = 512
+
+    /// The side of a tile in file pixels, at the current level.
+    private var tileSpan: Int { max(1, Int((Self.tileSide / level).rounded(.up))) }
+
+    /// A tile's part of the file (origin at the top), overlapping the next by two screen pixels so no seam shows.
+    private func source(of key: TileKey, in full: CGImage) -> CGRect {
+        let span = tileSpan, overlap = (2 / level).rounded(.up)
+        return CGRect(x: CGFloat(key.column * span), y: CGFloat(key.row * span), width: CGFloat(span) + overlap, height: CGFloat(span) + overlap)
+            .intersection(CGRect(x: 0, y: 0, width: full.width, height: full.height))
+    }
+
+    /// The tiles under `region` of the canvas (origin at the bottom).
+    private func keys(under region: CGRect, of full: CGImage) -> [TileKey] {
+        let seen = region.intersection(canvas.bounds)
+        guard !seen.isEmpty else { return [] }
+        let ratio = CGFloat(full.width) / pixelSize.width, span = CGFloat(tileSpan)
+        let columns = Int(seen.minX * ratio / span)...Int(max(seen.minX * ratio, seen.maxX * ratio - 1) / span)
+        let top = (pixelSize.height - seen.maxY) * ratio
+        let rows = Int(top / span)...Int(max(top, (pixelSize.height - seen.minY) * ratio - 1) / span)
+        return rows.flatMap { row in columns.map { TileKey(column: $0, row: row) } }
+    }
+
+    /// The tiles still to draw around the view, the nearest to its middle first: the view itself and half as much again on
+    /// every side, ready before it scrolls there.
+    private func missingTiles() -> [TileKey] {
+        guard let full, level > 0 else { return [] }
+        let seen = contentView.bounds
+        let ratio = CGFloat(full.width) / pixelSize.width, span = CGFloat(tileSpan)
+        let middle = CGPoint(x: seen.midX * ratio / span - 0.5, y: (pixelSize.height - seen.midY) * ratio / span - 0.5)
+        return keys(under: seen.insetBy(dx: -seen.width / 2, dy: -seen.height / 2), of: full)
+            .filter { tiles[$0] == nil }
+            .sorted { hypot(CGFloat($0.column) - middle.x, CGFloat($0.row) - middle.y) < hypot(CGFloat($1.column) - middle.x, CGFloat($1.row) - middle.y) }
+    }
+
+    private func fillTiles() {
+        guard let full else { return }
+        // Those left far behind go, so a long pan does not pile them up.
+        let kept = Set(keys(under: contentView.bounds.insetBy(dx: -contentView.bounds.width, dy: -contentView.bounds.height), of: full))
+        for (key, layer) in tiles where !kept.contains(key) {
+            layer.removeFromSuperlayer()
+            tiles[key] = nil
+        }
+        dropOutgoing()
+        guard rendering == nil, !missingTiles().isEmpty else { return }
+        let scale = level
+        rendering = Task { [weak self] in
+            // A few at a time, asked for afresh, so the drawing follows the view as it moves.
+            while !Task.isCancelled, let batch = self?.missingTiles().prefix(4).map({ ($0, self!.source(of: $0, in: full)) }), !batch.isEmpty {
+                let drawn = await withTaskGroup(of: (TileKey, CGRect, CGImage?).self) { group in
+                    for (key, source) in batch {
+                        group.addTask(priority: .userInitiated) { (key, source, PhotoZoomScrollView.draw(full, source: source, scale: scale)) }
+                    }
+                    return await group.reduce(into: []) { $0.append($1) }
+                }
+                guard !Task.isCancelled, let self else { return }
+                for (key, source, image) in drawn { self.show(image, for: key, at: source, of: full) }
+                self.dropOutgoing()
+                if drawn.allSatisfy({ $0.2 == nil }) { break }
+            }
+            if !Task.isCancelled { self?.rendering = nil }
+        }
+    }
+
+    private func show(_ image: CGImage?, for key: TileKey, at source: CGRect, of full: CGImage) {
+        guard let image, tiles[key] == nil else { return }
+        let ratio = CGFloat(full.width) / pixelSize.width
+        let tile = CALayer()
+        tile.frame = CGRect(x: source.minX / ratio, y: pixelSize.height - source.maxY / ratio, width: source.width / ratio, height: source.height / ratio)
+        tile.contents = image
+        canvas.sharp.addSublayer(tile)
+        tiles[key] = tile
+    }
+
+    private func dropOutgoing() {
+        guard !outgoing.isEmpty, let full, keys(under: contentView.bounds, of: full).allSatisfy({ tiles[$0] != nil }) else { return }
+        outgoing.forEach { $0.removeFromSuperlayer() }
+        outgoing = []
+    }
+
+    /// `source` (file pixels, origin at the top) cut out of the full picture at `scale` screen pixels per file pixel.
+    nonisolated static func draw(_ full: CGImage, source: CGRect, scale: CGFloat) -> CGImage? {
         guard let piece = full.cropping(to: source) else { return nil }
-        let outScale = min(scale / ratio, 1)
-        let width = max(1, Int((CGFloat(piece.width) * outScale).rounded()))
-        let height = max(1, Int((CGFloat(piece.height) * outScale).rounded()))
+        let width = max(1, Int((CGFloat(piece.width) * scale).rounded()))
+        let height = max(1, Int((CGFloat(piece.height) * scale).rounded()))
         let space = full.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }

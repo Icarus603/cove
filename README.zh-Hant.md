@@ -41,7 +41,7 @@
 
 ### 最初的一分鐘
 
-1. **啟動 Cove。** 一段簡短的歡迎畫面會詢問選用功能需要的權限（鏡子要相機、行事曆與提醒事項、輔助使用、音樂）。只授權你會用到的，其他功能沒有這些權限也能用。
+1. **啟動 Cove。** 一段簡短的歡迎畫面會詢問選用功能需要的權限（行事曆與提醒事項、輔助使用、音樂）。只授權你會用到的，其他功能沒有這些權限也能用。
 2. **展開劉海。** 把滑鼠移到劉海上停一下就會展開，移開就收起。（可在 **設定 → 通用** 改成點擊才展開。）
 3. **切換分頁**：用上方的圖示切換首頁、暫存器、播放器、相簿、行情。
 4. **開啟設定**：點展開後的齒輪，或選單列上的 Cove 圖示。**設定 → 模組** 決定要顯示哪些分頁，**功能** 底下的各頁負責設定每個分頁。
@@ -110,7 +110,7 @@
 
 | 分頁 | 內容 |
 | --- | --- |
-| **首頁** | 正在播放的控制、行事曆、鏡子和系統 HUD。 |
+| **首頁** | 正在播放的控制、行事曆和系統 HUD。 |
 | **暫存器** | 可拖放檔案的暫存架，內建 AirDrop。 |
 | **播放器** | 音訊與影片資料庫，有播放清單、佇列、彈出視窗和迷你播放器。 |
 | **相簿** | 只記錄位置的相簿資料庫，由你自己建相簿，有大視窗和劉海內的快速瀏覽。 |
@@ -144,7 +144,7 @@
 
 ### 首頁和暫存器
 
-媒體控制、行事曆、鏡子、HUD 和拖放暫存架來自 [Boring.Notch](https://github.com/TheBoredTeam/boring.notch)。
+媒體控制、行事曆、HUD 和拖放暫存架來自 [Boring.Notch](https://github.com/TheBoredTeam/boring.notch)。
 
 ### 通用
 
@@ -175,13 +175,13 @@ docs/                     README 圖片
 
 ## 發版
 
+在 `main` 上執行一條指令：跑完檢查後提交變更、遞增版本號與建置號、編譯簽章，再打標籤、推送並發佈。
+
 ```bash
-scripts/package.sh                 # Release 建置、簽名，產生 build/Cove.dmg
-scripts/make-appcast.sh 1.0.0      # 產生 build/appcast.xml，用鑰匙圈裡的 Sparkle 金鑰簽名
-gh release create v1.0.0 build/Cove.dmg build/appcast.xml --title "Cove 1.0.0"
+scripts/release.sh 1.0.0 "一句話摘要"   # 第三個參數可選：發版說明檔
 ```
 
-更新源是 `releases/latest/download/appcast.xml`，所以每次發版都要上傳這兩個檔案。請保管好 Sparkle 私鑰：遺失後，已安裝的 Cove 就無法驗證更新。每次發版前要提高 `MARKETING_VERSION` 和 `CURRENT_PROJECT_VERSION`。
+更新源是 `releases/latest/download/appcast.xml`，所以每次發版都要上傳這兩個檔案。請保管好 Sparkle 私鑰：遺失後，已安裝的 Cove 就無法驗證更新。
 
 ## 授權
 
