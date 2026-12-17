@@ -124,6 +124,7 @@ struct PhotoViewer: View {
             return handleKey(press)
         }
         .task(id: model.viewing) { await load() }
+        .onDisappear { PhotoZoomController.releaseDecoded() }
     }
 
     // MARK: Picture
@@ -169,9 +170,11 @@ struct PhotoViewer: View {
         guard let index = model.viewingIndex else { return }
         for neighbour in [index + 1, index - 1] where model.ids.indices.contains(neighbour) {
             let id = model.ids[neighbour]
-            guard PhotoImageCache.shared.image(id) == nil, let next = await library.photo(id), !next.isMissing, next.url.pathExtension.lowercased() != "gif" else { continue }
+            guard let next = await library.photo(id), !next.isMissing, next.url.pathExtension.lowercased() != "gif" else { continue }
             if Task.isCancelled { return }
-            if let decoded = await library.image(at: next.url, maxPixel: 3200) { PhotoImageCache.shared.store(decoded, for: id) }
+            if PhotoImageCache.shared.image(id) == nil, let decoded = await library.image(at: next.url, maxPixel: 3200) { PhotoImageCache.shared.store(decoded, for: id) }
+            // With the height filling the window the screen-sized picture is far too small; the sharp one is made ahead as well.
+            if zoomer.fillsNextPicture, next.width * next.height > 4_000_000 { PhotoZoomController.prefetchFull(next.url) }
         }
     }
 

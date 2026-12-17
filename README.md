@@ -115,7 +115,7 @@ Keys are left alone while you are typing in a search field.
 | --- | --- |
 | ← / → | Previous / next photo |
 | Double-click, **+** / **−**, pinch | Zoom; **0** fits, **1** actual size |
-| **2** | Fill the window's height (a wide picture is then panned sideways; Cove remembers where you were in each photo) |
+| **2** | Fill the window's height; a wide picture is panned sideways. Cove remembers the place in each photo, and the next photos open filled too until you zoom another way |
 | **I** | Info (name, date, size, albums, folder) |
 | **F** | Full screen |
 | Esc | Zoom out, then close |

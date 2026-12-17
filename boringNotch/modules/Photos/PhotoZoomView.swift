@@ -17,7 +17,37 @@ import SwiftUI
 final class PhotoZoomController {
     fileprivate weak var view: PhotoZoomScrollView?
     /// Where each picture was last looked at with its height filling the window: the middle of the view across the width, 0...1.
-    fileprivate var fillCenters: [URL: CGFloat] = [:]
+    /// Kept between launches, by file path.
+    private static let fillCentersKey = "photoFillCenters"
+    private static let fillCentersLimit = 5000
+    private var fillCenters: [String: Double] = (UserDefaults.standard.dictionary(forKey: PhotoZoomController.fillCentersKey) as? [String: Double]) ?? [:]
+    private var saving: DispatchWorkItem?
+
+    /// The next picture opens with its height filling the window while this is on: switched on by filling one, off by any other zoom.
+    /// Kept between launches too.
+    fileprivate(set) var fillMode = UserDefaults.standard.bool(forKey: "photoFillMode") {
+        didSet { if fillMode != oldValue { UserDefaults.standard.set(fillMode, forKey: "photoFillMode") } }
+    }
+
+    fileprivate func fillCenter(for url: URL) -> CGFloat { CGFloat(fillCenters[url.path] ?? 0.5) }
+
+    fileprivate func remember(fillCenter: CGFloat, for url: URL) {
+        fillCenters[url.path] = Double(fillCenter)
+        if fillCenters.count > Self.fillCentersLimit {
+            for key in fillCenters.keys.prefix(Self.fillCentersLimit / 5) where key != url.path { fillCenters[key] = nil }
+        }
+        saving?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.saveFillCenters() }
+        saving = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+    }
+
+    /// Also on the way out, so a position held less than half a second is not lost.
+    func saveFillCenters() {
+        saving?.cancel()
+        saving = nil
+        UserDefaults.standard.set(fillCenters, forKey: Self.fillCentersKey)
+    }
 
     var isZoomed: Bool { view.map { !$0.isFitted } ?? false }
     func zoom(by factor: CGFloat) { view.map { $0.zoom(to: $0.magnification * factor) } }
@@ -25,6 +55,13 @@ final class PhotoZoomController {
     func actualSize() { view.map { $0.zoom(to: $0.actualMagnification) } }
     /// Goes between the picture's height filling the window and fitted.
     func toggleFillHeight() { view?.toggleFillHeight() }
+
+    /// Whether the next picture will open with its height filling the window.
+    var fillsNextPicture: Bool { fillMode }
+    /// Decodes a picture in full ahead of time, so it is sharp as soon as it opens.
+    nonisolated static func prefetchFull(_ url: URL) { Task(priority: .utility) { _ = await PhotoFullDecoder.shared.decode(url) } }
+    /// Lets the decoded pictures go (the viewer closed).
+    nonisolated static func releaseDecoded() { Task { await PhotoFullDecoder.shared.clear() } }
 }
 
 struct PhotoZoomView: NSViewRepresentable {
@@ -49,11 +86,30 @@ struct PhotoZoomView: NSViewRepresentable {
 }
 
 /// Full decodes one at a time: a large scroll painting takes hundreds of megabytes, and stepping through several must not
-/// decode them all at once.
+/// decode them all at once. The last few are kept, within a memory budget, so that a photo decoded ahead of time (the next one
+/// while this one is looked at) or looked at a moment ago is sharp the instant it opens, not a second or two later.
 private actor PhotoFullDecoder {
     static let shared = PhotoFullDecoder()
 
+    private var kept: [(url: URL, image: CGImage)] = []
+    private static let budget = 700_000_000
+
+    func clear() { kept = [] }
+
     func decode(_ url: URL) -> CGImage? {
+        if let index = kept.firstIndex(where: { $0.url == url }) {
+            let entry = kept.remove(at: index)
+            kept.append(entry)
+            return entry.image
+        }
+        guard let image = decodeFile(url) else { return nil }
+        kept.append((url, image))
+        // The oldest go first, but the one just made always stays.
+        while kept.count > 1, kept.reduce(0, { $0 + $1.image.bytesPerRow * $1.image.height }) > Self.budget { kept.removeFirst() }
+        return image
+    }
+
+    private func decodeFile(_ url: URL) -> CGImage? {
         guard !Task.isCancelled,
               let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -70,11 +126,17 @@ private actor PhotoFullDecoder {
 
 /// Keeps a picture smaller than the window in the middle of it.
 private final class CenteringClipView: NSClipView {
+    /// How far the middle of what can be seen lies from the middle of the view, in points of the view.
+    var shift: CGSize = .zero
+    /// The picture's height is the window's (filled or fitted): up and down are not the user's to move, whatever the swipe does.
+    var locksVertical = false
+
     override func constrainBoundsRect(_ proposed: NSRect) -> NSRect {
         var rect = super.constrainBoundsRect(proposed)
-        guard let document = documentView?.frame else { return rect }
-        if rect.width > document.width { rect.origin.x = (document.width - rect.width) / 2 }
-        if rect.height > document.height { rect.origin.y = (document.height - rect.height) / 2 }
+        guard let document = documentView?.frame, rect.width > 0 else { return rect }
+        let scale = frame.width / rect.width
+        if rect.width > document.width { rect.origin.x = (document.width - rect.width) / 2 - shift.width / scale }
+        if rect.height > document.height || locksVertical { rect.origin.y = (document.height - rect.height) / 2 - shift.height / scale }
         return rect
     }
 }
@@ -117,6 +179,7 @@ final class PhotoZoomScrollView: NSScrollView {
     private let url: URL
     private let pixelSize: CGSize
     private let canvas: PhotoCanvas
+    private let centering = CenteringClipView()
     private var preview: CGImage?
     private var full: CGImage?
     private var decoding: Task<Void, Never>?
@@ -137,7 +200,7 @@ final class PhotoZoomScrollView: NSScrollView {
         self.pixelSize = pixelSize
         canvas = PhotoCanvas(frame: CGRect(origin: .zero, size: pixelSize))
         super.init(frame: .zero)
-        contentView = CenteringClipView()
+        contentView = centering
         documentView = canvas
         drawsBackground = false
         hasVerticalScroller = false
@@ -163,6 +226,18 @@ final class PhotoZoomScrollView: NSScrollView {
         NotificationCenter.default.removeObserver(self)
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didEnterFullScreenNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didExitFullScreenNotification, object: nil)
+        guard let window else { controller?.saveFillCenters(); return }
+        for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(windowShapeChanged), name: name, object: window)
+        }
+    }
+
+    @objc private func windowShapeChanged() { needsLayout = true }
+
     func setPreview(_ image: CGImage) {
         // SwiftUI hands over a new CGImage object on every update (each key press) with the same pixels; giving the layer that
         // again makes it upload the whole preview anew, and the picture is gone until it has.
@@ -178,14 +253,40 @@ final class PhotoZoomScrollView: NSScrollView {
 
     private var backing: CGFloat { window?.backingScaleFactor ?? 2 }
 
+    /// The part of the view that can be seen. A full-screen window on a Mac with a camera housing is taller than the screen
+    /// below it, and the picture was sized to the whole window and ran off the bottom.
+    private var usable: CGRect {
+        guard let window, window.styleMask.contains(.fullScreen), let screen = window.screen else { return bounds }
+        var area = screen.frame
+        area.size.height -= screen.safeAreaInsets.top
+        let seen = window.convertToScreen(convert(bounds, to: nil)).intersection(window.frame).intersection(area)
+        guard !seen.isNull, seen.width > 0, seen.height > 0 else { return bounds }
+        // And what the system itself keeps clear (the camera housing, when the window runs under it).
+        let clear = convert(window.convertFromScreen(seen), from: nil).intersection(bounds).intersection(safeAreaRect)
+        return clear.isNull || clear.isEmpty ? bounds : clear
+    }
+
+    private var shift: CGSize {
+        let seen = usable
+        return CGSize(width: seen.midX - bounds.midX, height: seen.midY - bounds.midY)
+    }
+
+    /// The point of the picture at the middle of what can be seen.
+    private func seenCenter() -> CGPoint {
+        let visible = contentView.bounds, offset = shift
+        return CGPoint(x: visible.midX + offset.width / magnification, y: visible.midY + offset.height / magnification)
+    }
+
     var fitMagnification: CGFloat {
-        guard pixelSize.width > 0, pixelSize.height > 0, frame.width > 0, frame.height > 0 else { return 1 }
-        return min(frame.width / pixelSize.width, frame.height / pixelSize.height)
+        let seen = usable.size
+        guard pixelSize.width > 0, pixelSize.height > 0, seen.width > 0, seen.height > 0 else { return 1 }
+        return min(seen.width / pixelSize.width, seen.height / pixelSize.height)
     }
 
     var fillHeightMagnification: CGFloat {
-        guard pixelSize.height > 0, frame.height > 0 else { return 1 }
-        return frame.height / pixelSize.height
+        let seen = usable.size
+        guard pixelSize.height > 0, seen.height > 0 else { return 1 }
+        return seen.height / pixelSize.height
     }
 
     /// One pixel of the picture on one pixel of the screen, or twice the fitted size for a picture already that big.
@@ -193,17 +294,25 @@ final class PhotoZoomScrollView: NSScrollView {
 
     override func layout() {
         super.layout()
+        centering.shift = shift
         let fitted = fitMagnification
         minMagnification = fitted
         maxMagnification = max(fitted * 10, 4 / backing)
+        if !openedInMode, frame.width > 0, frame.height > 0, window != nil {
+            openedInMode = true
+            if controller?.fillMode == true, fillHeightMagnification > fitMagnification * 1.01 {
+                fillHeight(animated: false)
+            }
+        }
         if !isAnimatingZoom {
             let middle = CGPoint(x: pixelSize.width / 2, y: pixelSize.height / 2)
-            if isFitted { place(fitted, centeredAt: middle) } else if fillsHeight { place(max(fillHeightMagnification, fitted), centeredAt: CGPoint(x: contentView.bounds.midX, y: middle.y)) }
+            if isFitted { place(fitted, centeredAt: middle) } else if fillsHeight { place(max(fillHeightMagnification, fitted), centeredAt: CGPoint(x: seenCenter().x, y: middle.y)) }
         }
         refine()
     }
 
     func fit(animated: Bool) {
+        controller?.fillMode = false
         isFitted = true
         fillsHeight = false
         apply(fitMagnification, centeredAt: CGPoint(x: pixelSize.width / 2, y: pixelSize.height / 2), animated: animated)
@@ -212,21 +321,29 @@ final class PhotoZoomScrollView: NSScrollView {
     func zoom(to proposed: CGFloat, at point: CGPoint? = nil) {
         let target = min(max(proposed, minMagnification), maxMagnification)
         if target <= fitMagnification * 1.01 { return fit(animated: true) }
+        controller?.fillMode = false
         isFitted = false
         fillsHeight = false
-        let visible = contentView.bounds
-        apply(target, centeredAt: point ?? CGPoint(x: visible.midX, y: visible.midY), animated: true)
+        apply(target, centeredAt: point ?? seenCenter(), animated: true)
     }
 
     /// A picture no wider than the window already fills its height when fitted, so it stays fitted.
     func toggleFillHeight() {
         let target = fillHeightMagnification
         guard !fillsHeight, target > fitMagnification * 1.01 else { return fit(animated: true) }
-        let remembered = controller?.fillCenters[url] ?? 0.5
+        controller?.fillMode = true
+        fillHeight(animated: true)
+    }
+
+    private func fillHeight(animated: Bool) {
+        let remembered = controller?.fillCenter(for: url) ?? 0.5
         isFitted = false
         fillsHeight = true
-        apply(min(target, maxMagnification), centeredAt: CGPoint(x: remembered * pixelSize.width, y: pixelSize.height / 2), animated: true)
+        apply(min(fillHeightMagnification, maxMagnification), centeredAt: CGPoint(x: remembered * pixelSize.width, y: pixelSize.height / 2), animated: animated)
     }
+
+    /// A picture opened while the mode is on starts filled, at the place it was last looked at.
+    private var openedInMode = false
 
     func toggle(at point: CGPoint) {
         if isFitted { zoom(to: actualMagnification, at: point) } else { fit(animated: true) }
@@ -250,11 +367,11 @@ final class PhotoZoomScrollView: NSScrollView {
 
     private func apply(_ value: CGFloat, centeredAt point: CGPoint, animated: Bool) {
         stopZoomAnimation()
-        let from = contentView.bounds
-        guard animated, window?.isVisible == true, magnification > 0, abs(value - magnification) > 0.0001 || abs(from.midX - point.x) > 0.5 else {
+        let from = seenCenter()
+        guard animated, window?.isVisible == true, magnification > 0, abs(value - magnification) > 0.0001 || abs(from.x - point.x) > 0.5 else {
             return place(value, centeredAt: point)
         }
-        zoomAnimation = ZoomAnimation(start: CACurrentMediaTime(), magnification: magnification, center: CGPoint(x: from.midX, y: from.midY),
+        zoomAnimation = ZoomAnimation(start: CACurrentMediaTime(), magnification: magnification, center: from,
                                       targetMagnification: value, targetCenter: point)
         let link = displayLink(target: self, selector: #selector(zoomStep(_:)))
         link.add(to: .main, forMode: .common)
@@ -280,8 +397,8 @@ final class PhotoZoomScrollView: NSScrollView {
     /// `setMagnification(_:centeredAt:)` positions the clip view by itself, which leaves the picture off its middle for a frame.
     private func place(_ value: CGFloat, centeredAt point: CGPoint) {
         magnification = value
-        let size = contentView.bounds.size
-        let proposed = CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height)
+        let size = contentView.bounds.size, offset = shift
+        let proposed = CGRect(x: point.x - size.width / 2 - offset.width / value, y: point.y - size.height / 2 - offset.height / value, width: size.width, height: size.height)
         contentView.scroll(to: contentView.constrainBoundsRect(proposed).origin)
         reflectScrolledClipView(contentView)
     }
@@ -300,6 +417,7 @@ final class PhotoZoomScrollView: NSScrollView {
 
     override func magnify(with event: NSEvent) {
         stopZoomAnimation()
+        controller?.fillMode = false
         isFitted = false
         fillsHeight = false
         super.magnify(with: event)
@@ -318,9 +436,16 @@ final class PhotoZoomScrollView: NSScrollView {
     }
 
     @objc private func viewportMoved() {
+        centering.locksVertical = isFitted || fillsHeight
+        if centering.locksVertical, !isAnimatingZoom, magnification > 0 {
+            let visible = contentView.bounds, expected = (pixelSize.height - visible.height) / 2 - shift.height / magnification
+            if abs(visible.origin.y - expected) > 0.5 {
+                contentView.scroll(to: contentView.constrainBoundsRect(visible).origin)
+                reflectScrolledClipView(contentView)
+            }
+        }
         if fillsHeight, let controller, pixelSize.width > 0 {
-            if controller.fillCenters.count > 200 { controller.fillCenters = [:] }
-            controller.fillCenters[url] = min(max(contentView.bounds.midX / pixelSize.width, 0), 1)
+            controller.remember(fillCenter: min(max((contentView.bounds.midX + shift.width / magnification) / pixelSize.width, 0), 1), for: url)
         }
         refine()
     }
