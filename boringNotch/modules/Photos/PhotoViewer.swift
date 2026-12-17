@@ -202,6 +202,7 @@ struct PhotoViewer: View {
         case "-": zoomer.zoom(by: 0.8); return .handled
         case "0": zoomer.fit(); return .handled
         case "1": zoomer.actualSize(); return .handled
+        case "2": zoomer.toggleFillHeight(); return .handled
         default: return .ignored
         }
     }

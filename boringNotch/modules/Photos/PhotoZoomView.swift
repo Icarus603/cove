@@ -16,11 +16,15 @@ import SwiftUI
 @MainActor
 final class PhotoZoomController {
     fileprivate weak var view: PhotoZoomScrollView?
+    /// Where each picture was last looked at with its height filling the window: the middle of the view across the width, 0...1.
+    fileprivate var fillCenters: [URL: CGFloat] = [:]
 
     var isZoomed: Bool { view.map { !$0.isFitted } ?? false }
     func zoom(by factor: CGFloat) { view.map { $0.zoom(to: $0.magnification * factor) } }
     func fit() { view?.fit(animated: true) }
     func actualSize() { view.map { $0.zoom(to: $0.actualMagnification) } }
+    /// Goes between the picture's height filling the window and fitted.
+    func toggleFillHeight() { view?.toggleFillHeight() }
 }
 
 struct PhotoZoomView: NSViewRepresentable {
@@ -33,6 +37,7 @@ struct PhotoZoomView: NSViewRepresentable {
     func makeNSView(context: Context) -> PhotoZoomScrollView {
         let view = PhotoZoomScrollView(url: url, pixelSize: pixelSize)
         view.setPreview(preview)
+        view.controller = controller
         controller.view = view
         return view
     }
@@ -108,6 +113,7 @@ private final class PhotoCanvas: NSView {
 }
 
 final class PhotoZoomScrollView: NSScrollView {
+    fileprivate weak var controller: PhotoZoomController?
     private let url: URL
     private let pixelSize: CGSize
     private let canvas: PhotoCanvas
@@ -123,6 +129,8 @@ final class PhotoZoomScrollView: NSScrollView {
     private var level: CGFloat = 0
     /// The picture follows the window's size until the user zooms in.
     private(set) var isFitted = true
+    /// The picture's height fills the window's; kept through a resize.
+    private var fillsHeight = false
 
     init(url: URL, pixelSize: CGSize) {
         self.url = url
@@ -134,6 +142,10 @@ final class PhotoZoomScrollView: NSScrollView {
         drawsBackground = false
         hasVerticalScroller = false
         hasHorizontalScroller = false
+        // No rubber band: a swipe past the edge, or up and down on a picture that already fits, pulled it off its middle and let it
+        // drift back, and a throw could take it out of the window altogether.
+        horizontalScrollElasticity = .none
+        verticalScrollElasticity = .none
         automaticallyAdjustsContentInsets = false
         allowsMagnification = true
         minMagnification = 0.001
@@ -145,13 +157,16 @@ final class PhotoZoomScrollView: NSScrollView {
     required init?(coder: NSCoder) { nil }
 
     deinit {
+        zoomLink?.invalidate()
         decoding?.cancel()
         rendering?.cancel()
         NotificationCenter.default.removeObserver(self)
     }
 
     func setPreview(_ image: CGImage) {
-        guard image !== preview else { return }
+        // SwiftUI hands over a new CGImage object on every update (each key press) with the same pixels; giving the layer that
+        // again makes it upload the whole preview anew, and the picture is gone until it has.
+        if let preview, image === preview || (image.width == preview.width && image.height == preview.height) { return }
         preview = image
         canvas.base.contents = image
         // A very large picture takes a second or two to decode: started on opening, it is ready by the first zoom.
@@ -168,6 +183,11 @@ final class PhotoZoomScrollView: NSScrollView {
         return min(frame.width / pixelSize.width, frame.height / pixelSize.height)
     }
 
+    var fillHeightMagnification: CGFloat {
+        guard pixelSize.height > 0, frame.height > 0 else { return 1 }
+        return frame.height / pixelSize.height
+    }
+
     /// One pixel of the picture on one pixel of the screen, or twice the fitted size for a picture already that big.
     var actualMagnification: CGFloat { max(1 / backing, fitMagnification * 2) }
 
@@ -176,12 +196,16 @@ final class PhotoZoomScrollView: NSScrollView {
         let fitted = fitMagnification
         minMagnification = fitted
         maxMagnification = max(fitted * 10, 4 / backing)
-        if isFitted { magnification = fitted }
+        if !isAnimatingZoom {
+            let middle = CGPoint(x: pixelSize.width / 2, y: pixelSize.height / 2)
+            if isFitted { place(fitted, centeredAt: middle) } else if fillsHeight { place(max(fillHeightMagnification, fitted), centeredAt: CGPoint(x: contentView.bounds.midX, y: middle.y)) }
+        }
         refine()
     }
 
     func fit(animated: Bool) {
         isFitted = true
+        fillsHeight = false
         apply(fitMagnification, centeredAt: CGPoint(x: pixelSize.width / 2, y: pixelSize.height / 2), animated: animated)
     }
 
@@ -189,8 +213,19 @@ final class PhotoZoomScrollView: NSScrollView {
         let target = min(max(proposed, minMagnification), maxMagnification)
         if target <= fitMagnification * 1.01 { return fit(animated: true) }
         isFitted = false
+        fillsHeight = false
         let visible = contentView.bounds
         apply(target, centeredAt: point ?? CGPoint(x: visible.midX, y: visible.midY), animated: true)
+    }
+
+    /// A picture no wider than the window already fills its height when fitted, so it stays fitted.
+    func toggleFillHeight() {
+        let target = fillHeightMagnification
+        guard !fillsHeight, target > fitMagnification * 1.01 else { return fit(animated: true) }
+        let remembered = controller?.fillCenters[url] ?? 0.5
+        isFitted = false
+        fillsHeight = true
+        apply(min(target, maxMagnification), centeredAt: CGPoint(x: remembered * pixelSize.width, y: pixelSize.height / 2), animated: true)
     }
 
     func toggle(at point: CGPoint) {
@@ -198,6 +233,7 @@ final class PhotoZoomScrollView: NSScrollView {
     }
 
     func pan(dx: CGFloat, dy: CGFloat) {
+        stopZoomAnimation()
         var origin = contentView.bounds.origin
         origin.x -= dx / magnification
         origin.y += dy / magnification
@@ -205,16 +241,67 @@ final class PhotoZoomScrollView: NSScrollView {
         reflectScrolledClipView(contentView)
     }
 
+    /// Driven frame by frame from here: the scroll view's own animator moves the picture off its middle on the way (it knows
+    /// nothing of `CenteringClipView`), which shows as a flash and an offset when the target is not the middle.
+    private struct ZoomAnimation { let start: CFTimeInterval, magnification: CGFloat, center: CGPoint, targetMagnification: CGFloat, targetCenter: CGPoint }
+    private var zoomAnimation: ZoomAnimation?
+    private var zoomLink: CADisplayLink?
+    private var isAnimatingZoom: Bool { zoomAnimation != nil }
+
     private func apply(_ value: CGFloat, centeredAt point: CGPoint, animated: Bool) {
-        guard animated, window?.isVisible == true else { return setMagnification(value, centeredAt: point) }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.22
-            animator().setMagnification(value, centeredAt: point)
+        stopZoomAnimation()
+        let from = contentView.bounds
+        guard animated, window?.isVisible == true, magnification > 0, abs(value - magnification) > 0.0001 || abs(from.midX - point.x) > 0.5 else {
+            return place(value, centeredAt: point)
+        }
+        zoomAnimation = ZoomAnimation(start: CACurrentMediaTime(), magnification: magnification, center: CGPoint(x: from.midX, y: from.midY),
+                                      targetMagnification: value, targetCenter: point)
+        let link = displayLink(target: self, selector: #selector(zoomStep(_:)))
+        link.add(to: .main, forMode: .common)
+        zoomLink = link
+    }
+
+    @objc private func zoomStep(_ link: CADisplayLink) {
+        guard let animation = zoomAnimation else { return stopZoomAnimation() }
+        let t = min(1, (CACurrentMediaTime() - animation.start) / 0.22)
+        let eased = CGFloat(t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2)
+        let value = animation.magnification * pow(animation.targetMagnification / animation.magnification, eased)
+        let center = CGPoint(x: animation.center.x + (animation.targetCenter.x - animation.center.x) * eased,
+                             y: animation.center.y + (animation.targetCenter.y - animation.center.y) * eased)
+        if t >= 1 {
+            stopZoomAnimation()
+            place(animation.targetMagnification, centeredAt: animation.targetCenter)
+        } else {
+            place(value, centeredAt: center)
         }
     }
 
+    /// Zoom and position in one step, the clip view's own rule (`CenteringClipView`) deciding where the picture may sit.
+    /// `setMagnification(_:centeredAt:)` positions the clip view by itself, which leaves the picture off its middle for a frame.
+    private func place(_ value: CGFloat, centeredAt point: CGPoint) {
+        magnification = value
+        let size = contentView.bounds.size
+        let proposed = CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height)
+        contentView.scroll(to: contentView.constrainBoundsRect(proposed).origin)
+        reflectScrolledClipView(contentView)
+    }
+
+    private func stopZoomAnimation() {
+        zoomLink?.invalidate()
+        zoomLink = nil
+        zoomAnimation = nil
+    }
+
+    /// A swipe while the zoom is still moving would fight it for the picture's position; the zoom is over in a fifth of a second.
+    override func scrollWheel(with event: NSEvent) {
+        guard !isAnimatingZoom else { return }
+        super.scrollWheel(with: event)
+    }
+
     override func magnify(with event: NSEvent) {
+        stopZoomAnimation()
         isFitted = false
+        fillsHeight = false
         super.magnify(with: event)
         if event.phase == .ended || event.phase == .cancelled { isFitted = magnification <= fitMagnification * 1.01 }
     }
@@ -230,7 +317,13 @@ final class PhotoZoomScrollView: NSScrollView {
         refine()
     }
 
-    @objc private func viewportMoved() { refine() }
+    @objc private func viewportMoved() {
+        if fillsHeight, let controller, pixelSize.width > 0 {
+            if controller.fillCenters.count > 200 { controller.fillCenters = [:] }
+            controller.fillCenters[url] = min(max(contentView.bounds.midX / pixelSize.width, 0), 1)
+        }
+        refine()
+    }
 
     /// A move at the same zoom draws the missing tiles at once; a new zoom is drawn at once too, then no more often than
     /// every 80 ms, the tiles already drawn scaling with the picture meanwhile.

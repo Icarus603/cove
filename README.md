@@ -115,6 +115,7 @@ Keys are left alone while you are typing in a search field.
 | --- | --- |
 | ← / → | Previous / next photo |
 | Double-click, **+** / **−**, pinch | Zoom; **0** fits, **1** actual size |
+| **2** | Fill the window's height (a wide picture is then panned sideways; Cove remembers where you were in each photo) |
 | **I** | Info (name, date, size, albums, folder) |
 | **F** | Full screen |
 | Esc | Zoom out, then close |
@@ -162,7 +163,7 @@ items), then drag any selected item and the whole group comes out together.
 
 - **Albums are yours.** No timeline, no folder guessing: create albums, add in bulk, and arrange each one by hand.
 - **Formats:** JPEG, PNG, HEIC, TIFF, GIF (animated), WebP and BMP. RAW and design files are named and left alone.
-- **Viewer:** zoom, pan, actual size, slideshow, info, full screen; an open photo shows only the picture.
+- **Viewer:** zoom, pan, actual size, fill height, slideshow, info, full screen; an open photo shows only the picture.
 - **Built for large libraries:** a SQLite database with thumbnails made on demand, so the list opens at once (a 3,000-photo
   import takes under a second in tests).
 - Missing files (a drive that is not connected) are shown as missing, never dropped.
