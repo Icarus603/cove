@@ -41,15 +41,44 @@ struct SidebarDivider: View {
 
 extension View {
     /// The sidebar's material behind the whole column, and over the title bar's band along the top: rows that scroll up are hidden
-    /// there, instead of passing under the window buttons and their text.
+    /// there, instead of passing under the window buttons and their text. In full screen there is no title bar, and no band.
     func sidebarBackground() -> some View {
         self
             .background(VisualEffectView(material: .sidebar, blendingMode: .behindWindow).ignoresSafeArea())
             .overlay(alignment: .top) {
-                VisualEffectView(material: .sidebar, blendingMode: .behindWindow)
+                TitleBarBand()
                     .frame(height: ImmersiveChrome.titleBarBand)
                     .ignoresSafeArea(.container, edges: .top)
                     .allowsHitTesting(false)
             }
     }
+}
+
+private struct TitleBarBand: NSViewRepresentable {
+    func makeNSView(context: Context) -> TitleBarBandView { TitleBarBandView() }
+    func updateNSView(_ view: TitleBarBandView, context: Context) {}
+}
+
+/// The sidebar material, hidden while its window is full screen.
+private final class TitleBarBandView: NSVisualEffectView {
+    init() {
+        super.init(frame: .zero)
+        material = .sidebar
+        blendingMode = .behindWindow
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        let center = NotificationCenter.default
+        center.removeObserver(self)
+        guard let window else { return }
+        center.addObserver(self, selector: #selector(enteringFullScreen), name: NSWindow.willEnterFullScreenNotification, object: window)
+        center.addObserver(self, selector: #selector(leavingFullScreen), name: NSWindow.willExitFullScreenNotification, object: window)
+        isHidden = window.styleMask.contains(.fullScreen)
+    }
+
+    @objc private func enteringFullScreen() { isHidden = true }
+    @objc private func leavingFullScreen() { isHidden = false }
 }

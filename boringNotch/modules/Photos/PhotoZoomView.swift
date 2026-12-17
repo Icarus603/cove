@@ -194,6 +194,11 @@ final class PhotoZoomScrollView: NSScrollView {
     private(set) var isFitted = true
     /// The picture's height fills the window's; kept through a resize.
     private var fillsHeight = false
+    /// The point of the picture the user has in the middle, and the view size it was seen at. A change of the window's size
+    /// (full screen) keeps this point: measured while the size is changing, it would be the old left edge with the new width.
+    private var heldCenter: CGPoint?
+    private var heldSize = CGSize.zero
+    private var isLayingOut = false
 
     init(url: URL, pixelSize: CGSize) {
         self.url = url
@@ -293,6 +298,8 @@ final class PhotoZoomScrollView: NSScrollView {
     var actualMagnification: CGFloat { max(1 / backing, fitMagnification * 2) }
 
     override func layout() {
+        isLayingOut = true
+        defer { isLayingOut = false; heldSize = frame.size }
         super.layout()
         centering.shift = shift
         let fitted = fitMagnification
@@ -306,7 +313,10 @@ final class PhotoZoomScrollView: NSScrollView {
         }
         if !isAnimatingZoom {
             let middle = CGPoint(x: pixelSize.width / 2, y: pixelSize.height / 2)
-            if isFitted { place(fitted, centeredAt: middle) } else if fillsHeight { place(max(fillHeightMagnification, fitted), centeredAt: CGPoint(x: seenCenter().x, y: middle.y)) }
+            let held = heldCenter ?? seenCenter()
+            if isFitted { place(fitted, centeredAt: middle) }
+            else if fillsHeight { place(max(fillHeightMagnification, fitted), centeredAt: CGPoint(x: held.x, y: middle.y)) }
+            else if frame.size != heldSize { place(magnification, centeredAt: held) }
         }
         refine()
     }
@@ -368,6 +378,7 @@ final class PhotoZoomScrollView: NSScrollView {
     private func apply(_ value: CGFloat, centeredAt point: CGPoint, animated: Bool) {
         stopZoomAnimation()
         let from = seenCenter()
+        heldCenter = point
         guard animated, window?.isVisible == true, magnification > 0, abs(value - magnification) > 0.0001 || abs(from.x - point.x) > 0.5 else {
             return place(value, centeredAt: point)
         }
@@ -437,17 +448,28 @@ final class PhotoZoomScrollView: NSScrollView {
 
     @objc private func viewportMoved() {
         centering.locksVertical = isFitted || fillsHeight
-        if centering.locksVertical, !isAnimatingZoom, magnification > 0 {
-            let visible = contentView.bounds, expected = (pixelSize.height - visible.height) / 2 - shift.height / magnification
-            if abs(visible.origin.y - expected) > 0.5 {
-                contentView.scroll(to: contentView.constrainBoundsRect(visible).origin)
-                reflectScrolledClipView(contentView)
+        if !isAnimatingZoom, magnification > 0 { holdInside() }
+        // Only what the user moved: not the scrolling that a change of size does by itself.
+        if !isLayingOut, frame.size == heldSize, magnification > 0 {
+            heldCenter = seenCenter()
+            if fillsHeight, let controller, pixelSize.width > 0 {
+                controller.remember(fillCenter: min(max(seenCenter().x / pixelSize.width, 0), 1), for: url)
             }
         }
-        if fillsHeight, let controller, pixelSize.width > 0 {
-            controller.remember(fillCenter: min(max((contentView.bounds.midX + shift.width / magnification) / pixelSize.width, 0), 1), for: url)
-        }
         refine()
+    }
+
+    /// A hard swipe can carry the view past the picture's edge, on any side, leaving a black band there: put it straight back.
+    private func holdInside() {
+        let visible = contentView.bounds, offset = shift
+        func held(_ origin: CGFloat, _ seen: CGFloat, _ whole: CGFloat, _ shift: CGFloat, locked: Bool) -> CGFloat {
+            seen > whole || locked ? (whole - seen) / 2 - shift / magnification : min(max(origin, 0), whole - seen)
+        }
+        let origin = CGPoint(x: held(visible.origin.x, visible.width, pixelSize.width, offset.width, locked: false),
+                             y: held(visible.origin.y, visible.height, pixelSize.height, offset.height, locked: centering.locksVertical))
+        guard abs(origin.x - visible.origin.x) > 0.5 || abs(origin.y - visible.origin.y) > 0.5 else { return }
+        contentView.scroll(to: origin)
+        reflectScrolledClipView(contentView)
     }
 
     /// A move at the same zoom draws the missing tiles at once; a new zoom is drawn at once too, then no more often than

@@ -19,6 +19,8 @@ struct PhotoEditorView: View {
 
     @State private var confirmDiscard = false
     @State private var failure: EditFailure?
+    /// In full screen there are no window buttons and no title bar to stay clear of.
+    @State private var isFullScreen = PhotoWindowController.shared.window?.styleMask.contains(.fullScreen) == true
 
     private struct EditFailure: Identifiable {
         let id = UUID()
@@ -48,6 +50,8 @@ struct PhotoEditorView: View {
         .environment(\.colorScheme, .dark)
         .tint(Color.white)   // the editor is a dark surface: neutral controls, never a (possibly dark) accent colour
         .task { await session.load() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification, object: PhotoWindowController.shared.window)) { _ in isFullScreen = true }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification, object: PhotoWindowController.shared.window)) { _ in isFullScreen = false }
         .confirmationDialog("Discard your changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Discard", role: .destructive) { onClose() }
             Button("Keep Editing", role: .cancel) {}
@@ -73,7 +77,7 @@ struct PhotoEditorView: View {
                     Spacer()
                     if session.loadState == .ready { sizeLabel }
                 }
-                .padding(.leading, ImmersiveChrome.leadingInsetForButtons).padding(.trailing, 16).padding(.top, ImmersiveChrome.controlsTopInset)   // clear of the window buttons, on their line
+                .padding(.leading, isFullScreen ? 16 : ImmersiveChrome.leadingInsetForButtons).padding(.trailing, 16).padding(.top, ImmersiveChrome.controlsTopInset)   // clear of the window buttons, on their line
                 Spacer()
                 if session.loadState == .ready && session.params.hasAdjustmentChange { compareButton.padding(.bottom, 16) }
             }
@@ -96,7 +100,8 @@ struct PhotoEditorView: View {
             if let image = session.image {
                 // The picture, and so the crop box that is dragged about on it, sits below the title bar's band: a press inside the band
                 // drags the window, which made the box impossible to use near the top.
-                let top = ImmersiveChrome.titleBarBand + 8, bottom: CGFloat = 52
+                // In full screen there is no such band, only the Cancel button to stay below.
+                let top = (isFullScreen ? ImmersiveChrome.controlsTopInset + ToolbarMetrics.height : ImmersiveChrome.titleBarBand) + 8, bottom: CGFloat = 52
                 let fitted = Self.fit(image.size, in: CGSize(width: max(size.width - 72, 10), height: max(size.height - top - bottom, 10)))
                 let frame = CGRect(x: (size.width - fitted.width) / 2, y: top + (max(size.height - top - bottom, 10) - fitted.height) / 2, width: fitted.width, height: fitted.height)
                 ZStack {
