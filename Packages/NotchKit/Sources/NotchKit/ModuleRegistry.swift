@@ -26,6 +26,14 @@ public final class ModuleRegistry: ObservableObject {
         visibleModules.first { $0.id == selectedID }
     }
 
+    /// The highest attention level among visible modules, and who asked for it.
+    public var topAttention: (module: any NotchModule, level: ModuleAttention)? {
+        visibleModules
+            .map { (module: $0, level: $0.attention) }
+            .filter { $0.level > .none }
+            .max { $0.level < $1.level }
+    }
+
     /// Registers a module. Registering an existing id replaces it in place.
     public func register(_ module: any NotchModule) {
         subscriptions[module.id] = module.changes.sink { [weak self] in self?.objectWillChange.send() }

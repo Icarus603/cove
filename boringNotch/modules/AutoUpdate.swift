@@ -43,12 +43,13 @@ final class AutoUpdater: NSObject, SPUUpdaterDelegate {
         handler()   // installs and relaunches without showing anything
     }
 
-    /// Nothing is in use: the notch is closed, Settings is not open.
+    /// Nothing is in use: the notch is closed, Settings is not open, and no agent is waiting for an answer.
     private var isQuiet: Bool {
         MainActor.assumeIsolated {
             let notchOpen = AppDelegate.current?.isAnyNotchOpen ?? false
             let settingsOpen = SettingsWindowController.shared.window?.isVisible == true
-            return !notchOpen && !settingsOpen
+            let needsAnswer = AppModules.registry.topAttention?.level == .needsInput
+            return !notchOpen && !settingsOpen && !needsAnswer
         }
     }
 }

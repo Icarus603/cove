@@ -72853,31 +72853,31 @@
         }
       }
     },
-    "Built on open source: Boring.Notch (GPL-3.0).": {
+    "Built on open source: Boring.Notch (GPL-3.0) and CodeIsland (MIT).": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Built on open source: Boring.Notch (GPL-3.0)."
+            "value": "Built on open source: Boring.Notch (GPL-3.0) and CodeIsland (MIT)."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "基于开源项目：Boring.Notch（GPL-3.0）。"
+            "value": "基于开源项目：Boring.Notch（GPL-3.0）与 CodeIsland（MIT）。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "基於開源專案：Boring.Notch（GPL-3.0）。"
+            "value": "基於開源專案：Boring.Notch（GPL-3.0）與 CodeIsland（MIT）。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "オープンソース（Boring.Notch〈GPL-3.0〉）をベースにしています。"
+            "value": "オープンソース（Boring.Notch〈GPL-3.0〉、CodeIsland〈MIT〉）をベースにしています。"
           }
         },
         "ar": {

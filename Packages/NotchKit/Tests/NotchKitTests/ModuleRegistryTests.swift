@@ -9,13 +9,15 @@ private final class StubModule: NotchModule {
     let title: String
     let systemImage = "circle"
     let tabOrder: Int
+    var attention: ModuleAttention
     var activations = 0
     var deactivations = 0
 
-    init(_ id: String, order: Int = 100) {
+    init(_ id: String, order: Int = 100, attention: ModuleAttention = .none) {
         self.id = id
         self.title = id
         self.tabOrder = order
+        self.attention = attention
     }
 
     func makeExpandedView() -> AnyView { AnyView(EmptyView()) }
@@ -77,6 +79,15 @@ struct ModuleRegistryTests {
         #expect(r.selectedID == "b")
         r.select(id: "a") // disabled: ignored
         #expect(r.selectedID == "b")
+    }
+
+    @Test func topAttentionPicksHighest() {
+        let r = ModuleRegistry()
+        r.register(StubModule("music", attention: .active))
+        r.register(StubModule("claude", attention: .needsInput))
+        r.register(StubModule("idle"))
+        #expect(r.topAttention?.module.id == "claude")
+        #expect(r.topAttention?.level == .needsInput)
     }
 
     @Test func unregisterSelectedMovesSelection() {
