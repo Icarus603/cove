@@ -60,6 +60,7 @@ final class PhotoWindowController: NSObject, NSWindowDelegate {
             growToMinimum()
         }
         AppActivation.windowOpened("photos")
+        PhotoLibrary.shared.prepareLargePhotos()
         AppDelegate.current?.closeNotchEverywhere()
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -135,6 +136,7 @@ enum PhotoActions {
             let destination = chooser.destination
             Task { @MainActor in
                 var summary = await PhotoLibrary.shared.importURLs(urls)
+                PhotoLibrary.shared.prepareLargePhotos()
                 if let note = await PhotoLibrary.shared.file(summary, into: destination) {
                     summary.albumNote = note
                     PhotoLibrary.shared.lastSummary = summary

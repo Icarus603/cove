@@ -111,7 +111,8 @@ final class PhotoLibrary: ObservableObject {
     /// The picture at up to `maxPixel` on its long side, decoded off the main thread, orientation applied.
     nonisolated func image(at url: URL, maxPixel: Int) async -> NSImage? {
         await Task.detached(priority: .userInitiated) {
-            guard let cg = PhotoThumbnails.makeThumbnail(url: url, maxPixel: maxPixel) else { return nil }
+            let made = PhotoPreviews.isLarge(url) ? PhotoPreviews.make(url) : PhotoThumbnails.makeThumbnail(url: url, maxPixel: maxPixel)
+            guard let cg = made else { return nil }
             return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
         }.value
     }
@@ -120,6 +121,18 @@ final class PhotoLibrary: ObservableObject {
 
     /// Adds image files and folders (searched recursively). Returns what happened, for the summary the user sees.
     @discardableResult
+    /// Makes the previews of the very large photos ahead of time, quietly. Left for later on low power.
+    func prepareLargePhotos() {
+        Task(priority: .utility) {
+            let all = await photos(await ids(scope: .all))
+            for photo in all where !photo.isMissing && photo.width * photo.height >= PhotoPreviews.minimumPixels {
+                if ProcessInfo.processInfo.isLowPowerModeEnabled { return }
+                let url = photo.url
+                await Task.detached(priority: .utility) { _ = PhotoPreviews.make(url) }.value
+            }
+        }
+    }
+
     func importURLs(_ urls: [URL]) async -> PhotoImportSummary {
         var summary = PhotoImportSummary()
         guard let store else { return summary }

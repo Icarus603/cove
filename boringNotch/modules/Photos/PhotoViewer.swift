@@ -154,7 +154,10 @@ struct PhotoViewer: View {
         let next = await library.photo(id)
         // Together, so the outgoing photo's picture is never laid out at the incoming one's size.
         photo = next
-        image = PhotoImageCache.shared.image(id) ?? library.thumbnails.cached(id)
+        // A very large picture's kept preview is small enough to read on the spot, so its blurry thumbnail never shows.
+        image = PhotoImageCache.shared.image(id)
+            ?? next.flatMap { PhotoPreviews.cached($0.url) }.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
+            ?? library.thumbnails.cached(id)
         guard let photo, !photo.isMissing else { image = nil; return }
         refreshAlbumNames(for: id)
         if !isGIF {

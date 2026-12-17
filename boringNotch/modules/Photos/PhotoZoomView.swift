@@ -199,6 +199,9 @@ final class PhotoZoomScrollView: NSScrollView {
     private var heldCenter: CGPoint?
     private var heldSize = CGSize.zero
     private var isLayingOut = false
+    /// A very large picture opened while filling the height is shown whole until it can be filled sharply.
+    private var awaitingFill = false
+    private var preparingFill = false
 
     init(url: URL, pixelSize: CGSize) {
         self.url = url
@@ -308,7 +311,12 @@ final class PhotoZoomScrollView: NSScrollView {
         if !openedInMode, frame.width > 0, frame.height > 0, window != nil {
             openedInMode = true
             if controller?.fillMode == true, fillHeightMagnification > fitMagnification * 1.01 {
-                fillHeight(animated: false)
+                if pixelSize.width * pixelSize.height >= CGFloat(PhotoPreviews.minimumPixels), full == nil {
+                    awaitingFill = true
+                    decodeFull()
+                } else {
+                    fillHeight(animated: false)
+                }
             }
         }
         if !isAnimatingZoom {
@@ -322,6 +330,7 @@ final class PhotoZoomScrollView: NSScrollView {
     }
 
     func fit(animated: Bool) {
+        awaitingFill = false
         controller?.fillMode = false
         isFitted = true
         fillsHeight = false
@@ -329,6 +338,7 @@ final class PhotoZoomScrollView: NSScrollView {
     }
 
     func zoom(to proposed: CGFloat, at point: CGPoint? = nil) {
+        awaitingFill = false
         let target = min(max(proposed, minMagnification), maxMagnification)
         if target <= fitMagnification * 1.01 { return fit(animated: true) }
         controller?.fillMode = false
@@ -339,6 +349,7 @@ final class PhotoZoomScrollView: NSScrollView {
 
     /// A picture no wider than the window already fills its height when fitted, so it stays fitted.
     func toggleFillHeight() {
+        awaitingFill = false
         let target = fillHeightMagnification
         guard !fillsHeight, target > fitMagnification * 1.01 else { return fit(animated: true) }
         controller?.fillMode = true
@@ -427,6 +438,7 @@ final class PhotoZoomScrollView: NSScrollView {
     }
 
     override func magnify(with event: NSEvent) {
+        awaitingFill = false
         stopZoomAnimation()
         controller?.fillMode = false
         isFitted = false
@@ -477,7 +489,7 @@ final class PhotoZoomScrollView: NSScrollView {
     private func refine() {
         pending?.cancel()
         pending = nil
-        guard let preview, pixelSize.width > 0 else { return }
+        guard let preview, pixelSize.width > 0, !preparingFill else { return }
         // Screen pixels wanted for each pixel of the picture, against what the preview holds.
         let wanted = magnification * backing
         guard wanted > CGFloat(preview.width) / pixelSize.width * 1.01 else { return removeTiles() }
@@ -520,8 +532,42 @@ final class PhotoZoomScrollView: NSScrollView {
             let image = await PhotoFullDecoder.shared.decode(url)
             guard !Task.isCancelled, let self, let image else { return }
             self.full = image
-            self.refine()
+            if self.awaitingFill { await self.revealFill(image) } else { self.refine() }
         }
+    }
+
+    /// Draws what filling the height will show, while the whole picture is still on screen, then changes over in one step.
+    private func revealFill(_ full: CGImage) async {
+        let target = min(fillHeightMagnification, maxMagnification), seen = usable.size
+        let scale = min(target * backing * pixelSize.width / CGFloat(full.width), 1)
+        let width = seen.width / target
+        let middle = (controller?.fillCenter(for: url) ?? 0.5) * pixelSize.width
+        let region = CGRect(x: min(max(middle - width / 2, 0), max(pixelSize.width - width, 0)), y: 0, width: width, height: pixelSize.height)
+        preparingFill = true
+        removeTiles()
+        level = scale
+        let wanted = keys(under: region, of: full).map { ($0, source(of: $0, in: full)) }
+        let drawn = await withTaskGroup(of: (TileKey, CGRect, CGImage?).self) { group in
+            for (key, source) in wanted {
+                group.addTask(priority: .userInitiated) { (key, source, PhotoZoomScrollView.draw(full, source: source, scale: scale)) }
+            }
+            return await group.reduce(into: []) { $0.append($1) }
+        }
+        // The user zoomed while it was being drawn: theirs stands.
+        guard awaitingFill, isFitted else {
+            preparingFill = false
+            removeTiles()
+            return refine()
+        }
+        awaitingFill = false
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (key, source, image) in drawn { show(image, for: key, at: source, of: full) }
+        // No redrawing while the zoom changes: halfway through, the view is not yet where these tiles are.
+        fillHeight(animated: false)
+        preparingFill = false
+        refine()
+        CATransaction.commit()
     }
 
     // MARK: Tiles
