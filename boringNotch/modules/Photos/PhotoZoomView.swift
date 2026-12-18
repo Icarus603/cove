@@ -91,19 +91,20 @@ struct PhotoZoomView: NSViewRepresentable {
 private actor PhotoFullDecoder {
     static let shared = PhotoFullDecoder()
 
-    private var kept: [(url: URL, image: CGImage)] = []
+    private var kept: [(url: URL, version: String, image: CGImage)] = []
     private static let budget = 700_000_000
 
     func clear() { kept = [] }
 
     func decode(_ url: URL) -> CGImage? {
-        if let index = kept.firstIndex(where: { $0.url == url }) {
+        guard let version = Photo.fileVersion(url) else { return nil }
+        if let index = kept.firstIndex(where: { $0.url == url && $0.version == version }) {
             let entry = kept.remove(at: index)
             kept.append(entry)
             return entry.image
         }
         guard let image = decodeFile(url) else { return nil }
-        kept.append((url, image))
+        kept.append((url, version, image))
         // The oldest go first, but the one just made always stays.
         while kept.count > 1, kept.reduce(0, { $0 + $1.image.bytesPerRow * $1.image.height }) > Self.budget { kept.removeFirst() }
         return image

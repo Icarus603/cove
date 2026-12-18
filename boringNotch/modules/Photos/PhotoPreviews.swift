@@ -22,9 +22,8 @@ enum PhotoPreviews {
 
     /// One per file as it is now: a changed file gets a new one.
     private static func file(for url: URL) -> URL? {
-        guard let values = try? FileManager.default.attributesOfItem(atPath: url.path),
-              let size = values[.size] as? Int, let modified = values[.modificationDate] as? Date else { return nil }
-        let digest = SHA256.hash(data: Data("\(url.path)|\(size)|\(modified.timeIntervalSince1970)".utf8))
+        guard let version = Photo.fileVersion(url) else { return nil }
+        let digest = SHA256.hash(data: Data("\(url.path)|\(version)".utf8))
         return folder.appendingPathComponent(digest.prefix(16).map { String(format: "%02x", $0) }.joined() + ".jpg")
     }
 
@@ -44,9 +43,10 @@ enum PhotoPreviews {
 
     /// The kept preview, made and saved first when there is none.
     static func make(_ url: URL) -> CGImage? {
+        let destinationFile = file(for: url)
         if let ready = cached(url) { return ready }
         guard let image = PhotoThumbnails.makeThumbnail(url: url, maxPixel: side) else { return nil }
-        if let file = file(for: url) {
+        if let file = destinationFile, file == self.file(for: url) {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             if let destination = CGImageDestinationCreateWithURL(file as CFURL, UTType.jpeg.identifier as CFString, 1, nil) {
                 CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.95] as CFDictionary)

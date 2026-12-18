@@ -18,6 +18,7 @@ struct PhotoRecord {
     var taken: Date
     var added: Date
     var size: Int64
+    var version = ""
 }
 
 final class PhotoStore: @unchecked Sendable {
@@ -68,6 +69,10 @@ final class PhotoStore: @unchecked Sendable {
                 }
                 database.userVersion = 2
             }
+            if database.userVersion < 3 {
+                try database.exec("ALTER TABLE photos ADD COLUMN version TEXT NOT NULL DEFAULT ''")
+                database.userVersion = 3
+            }
         }
     }
 
@@ -86,13 +91,13 @@ final class PhotoStore: @unchecked Sendable {
     func insert(_ records: [PhotoRecord]) async throws -> Int {
         try await perform { db in
             try db.transaction {
-                let statement = try db.prepare("INSERT OR IGNORE INTO photos(path, bookmark, name, width, height, taken, added, size) VALUES (?,?,?,?,?,?,?,?)")
+                let statement = try db.prepare("INSERT OR IGNORE INTO photos(path, bookmark, name, width, height, taken, added, size, version) VALUES (?,?,?,?,?,?,?,?,?)")
                 var inserted = 0
                 for record in records {
                     statement.reset()
                     try statement.bind([.text(record.path), record.bookmark.map { .blob($0) } ?? .null, .text(record.name), .int(Int64(record.width)),
                                         .int(Int64(record.height)), .double(record.taken.timeIntervalSince1970), .double(record.added.timeIntervalSince1970),
-                                        .int(record.size)])
+                                        .int(record.size), .text(record.version)])
                     try statement.step()
                     inserted += db.changes
                 }
@@ -165,7 +170,7 @@ final class PhotoStore: @unchecked Sendable {
             var result: [Int64: Photo] = [:]
             for chunk in ids.chunked(into: 500) {
                 let marks = Array(repeating: "?", count: chunk.count).joined(separator: ",")
-                let statement = try db.prepare("SELECT id, path, name, width, height, taken, added, size, missing FROM photos WHERE id IN (\(marks))")
+                let statement = try db.prepare("SELECT id, path, name, width, height, taken, added, size, missing, version FROM photos WHERE id IN (\(marks))")
                 for photo in try statement.rows(chunk.map { .int($0) }, Self.photo(from:)) { result[photo.id] = photo }
             }
             return result
@@ -175,7 +180,18 @@ final class PhotoStore: @unchecked Sendable {
     private static func photo(from row: SQLiteStatement) -> Photo {
         Photo(id: row.int(0), path: row.text(1), name: row.text(2), width: Int(row.int(3)), height: Int(row.int(4)),
               taken: Date(timeIntervalSince1970: row.double(5)), added: Date(timeIntervalSince1970: row.double(6)),
-              size: row.int(7), isMissing: row.int(8) != 0)
+              size: row.int(7), isMissing: row.int(8) != 0, version: row.text(9))
+    }
+
+    func refresh(_ photo: Photo, metadata: PhotoMetadata, version: String, bookmark: Data?) async throws -> Bool {
+        try await perform { db in
+            try db.run("""
+                UPDATE photos SET width = ?, height = ?, taken = ?, size = ?, version = ?, bookmark = ?
+                WHERE id = ? AND path = ? AND version = ?
+                """, [.int(Int64(metadata.width)), .int(Int64(metadata.height)), .double(metadata.taken.timeIntervalSince1970),
+                      .int(metadata.size), .text(version), bookmark.map { .blob($0) } ?? .null,
+                      .int(photo.id), .text(photo.path), .text(photo.version)]) > 0
+        }
     }
 
     func counts() async throws -> (photos: Int, missing: Int) {

@@ -101,11 +101,43 @@ final class PhotoLibrary: ObservableObject {
     /// The id of the photo stored at this path (already standardised), if it is in the library.
     func id(forPath path: String) async -> Int64? { (try? await store?.idsByPath([path]))?[path] }
 
+    private var pendingRefresh: Task<Void, Never>?
+
+    // Only visible cells and the open viewer keep a watch alive.
+    func watch(_ photo: Photo) async {
+        guard !photo.isMissing else { return }
+        while !Task.isCancelled {
+            if await refreshIfChanged(photo) { return }
+            try? await Task.sleep(for: .seconds(2), tolerance: .milliseconds(300))
+        }
+    }
+
+    func refreshIfChanged(_ photo: Photo) async -> Bool {
+        guard let store else { return false }
+        let update = await Task.detached(priority: .utility) { () -> (PhotoMetadata, String, Data?)? in
+            let url = photo.url
+            guard let version = Photo.fileVersion(url), version != photo.version,
+                  let metadata = PhotoProbe.read(url), Photo.fileVersion(url) == version else { return nil }
+            return (metadata, version, try? url.bookmarkData())
+        }.value
+        guard let (metadata, version, bookmark) = update, !Task.isCancelled,
+              (try? await store.refresh(photo, metadata: metadata, version: version, bookmark: bookmark)) == true else { return false }
+        photoCache[photo.id] = nil
+        if pendingRefresh == nil {
+            pendingRefresh = Task {
+                try? await Task.sleep(for: .milliseconds(100))
+                pendingRefresh = nil
+                revision += 1
+            }
+        }
+        return true
+    }
+
     // MARK: Images
 
     func thumbnail(for photo: Photo) async -> NSImage? {
         if photo.isMissing { return nil }
-        return await thumbnails.thumbnail(id: photo.id, url: photo.url)
+        return await thumbnails.thumbnail(id: photo.id, url: photo.url, version: photo.version)
     }
 
     /// The picture at up to `maxPixel` on its long side, decoded off the main thread, orientation applied.
@@ -162,9 +194,10 @@ final class PhotoLibrary: ObservableObject {
                 guard let path = iterator.next() else { return false }
                 group.addTask {
                     let url = URL(fileURLWithPath: path)
+                    let version = Photo.fileVersion(url) ?? ""
                     guard let meta = PhotoProbe.read(url) else { return (path, nil) }
                     return (path, PhotoRecord(path: path, bookmark: try? url.bookmarkData(), name: url.lastPathComponent, width: meta.width,
-                                              height: meta.height, taken: meta.taken, added: now, size: meta.size))
+                                              height: meta.height, taken: meta.taken, added: now, size: meta.size, version: version))
                 }
                 return true
             }

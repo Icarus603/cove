@@ -33,7 +33,12 @@ final class PhotoThumbnails: @unchecked Sendable {
     static let maxPixel = 360
 
     private let directory: URL
-    private let memory = NSCache<NSNumber, NSImage>()
+    private final class Entry {
+        let version: String
+        let image: NSImage
+        init(_ version: String, _ image: NSImage) { self.version = version; self.image = image }
+    }
+    private let memory = NSCache<NSNumber, Entry>()
     private let gate = Gate(limit: 4)
 
     init(directory: URL) {
@@ -46,27 +51,35 @@ final class PhotoThumbnails: @unchecked Sendable {
         directory.appendingPathComponent("\(id % 256)", isDirectory: true).appendingPathComponent("\(id).jpg")
     }
 
-    func cached(_ id: Int64) -> NSImage? { memory.object(forKey: NSNumber(value: id)) }
+    func cached(_ id: Int64, version: String) -> NSImage? {
+        guard let entry = memory.object(forKey: NSNumber(value: id)), entry.version == version else { return nil }
+        return entry.image
+    }
 
     /// The thumbnail of a photo: from memory, from disk, or made now. nil when the file cannot be read.
-    func thumbnail(id: Int64, url: URL) async -> NSImage? {
-        if let image = cached(id) { return image }
+    func thumbnail(id: Int64, url: URL, version: String) async -> NSImage? {
+        if let image = cached(id, version: version) { return image }
         await gate.enter()
         defer { Task { await gate.leave() } }
         if Task.isCancelled { return nil }
         let path = file(for: id)
-        if let image = NSImage(contentsOf: path) {
-            memory.setObject(image, forKey: NSNumber(value: id))
+        let key = Data((version + "\n").utf8)
+        if let data = try? Data(contentsOf: path), data.starts(with: key),
+           let image = NSImage(data: data.dropFirst(key.count)) {
+            memory.setObject(Entry(version, image), forKey: NSNumber(value: id))
             return image
         }
         guard let image = Self.makeThumbnail(url: url, maxPixel: Self.maxPixel) else { return nil }
         try? FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let destination = CGImageDestinationCreateWithURL(path as CFURL, UTType.jpeg.identifier as CFString, 1, nil) {
+        let jpeg = NSMutableData()
+        if let destination = CGImageDestinationCreateWithData(jpeg, UTType.jpeg.identifier as CFString, 1, nil) {
             CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.72] as CFDictionary)
-            CGImageDestinationFinalize(destination)
+            if CGImageDestinationFinalize(destination) {
+                try? (key + (jpeg as Data)).write(to: path, options: .atomic)
+            }
         }
         let result = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
-        memory.setObject(result, forKey: NSNumber(value: id))
+        memory.setObject(Entry(version, result), forKey: NSNumber(value: id))
         return result
     }
 

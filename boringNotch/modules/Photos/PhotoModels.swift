@@ -18,6 +18,15 @@ struct Photo: Identifiable, Hashable {
     var added: Date
     var size: Int64
     var isMissing: Bool
+    var version = ""
+
+    static func fileVersion(_ url: URL) -> String? {
+        var info = stat()
+        guard stat(url.path, &info) == 0 else { return nil }
+        let modified = info.st_mtimespec
+        let changed = info.st_ctimespec
+        return "\(info.st_dev)-\(info.st_ino)-\(info.st_size)-\(modified.tv_sec)-\(modified.tv_nsec)-\(changed.tv_sec)-\(changed.tv_nsec)"
+    }
 
     var url: URL { URL(fileURLWithPath: path) }
     var aspectRatio: Double { height > 0 ? Double(width) / Double(height) : 1 }

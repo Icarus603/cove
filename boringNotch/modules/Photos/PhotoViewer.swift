@@ -13,10 +13,10 @@ import SwiftUI
 @MainActor
 final class PhotoImageCache {
     static let shared = PhotoImageCache()
-    private let cache = NSCache<NSNumber, NSImage>()
+    private let cache = NSCache<NSString, NSImage>()
     private init() { cache.countLimit = 6 }
-    func image(_ id: Int64) -> NSImage? { cache.object(forKey: NSNumber(value: id)) }
-    func store(_ image: NSImage, for id: Int64) { cache.setObject(image, forKey: NSNumber(value: id)) }
+    func image(_ photo: Photo) -> NSImage? { cache.object(forKey: "\(photo.id)-\(photo.version)" as NSString) }
+    func store(_ image: NSImage, for photo: Photo) { cache.setObject(image, forKey: "\(photo.id)-\(photo.version)" as NSString) }
     func clear() { cache.removeAllObjects() }
 }
 
@@ -123,7 +123,8 @@ struct PhotoViewer: View {
             model.poke()
             return handleKey(press)
         }
-        .task(id: model.viewing) { await load() }
+        .task(id: "\(model.viewing ?? -1)-\(library.revision)") { await load() }
+        .task(id: photo) { if let photo { await library.watch(photo) } }
         .onDisappear { PhotoZoomController.releaseDecoded() }
     }
 
@@ -132,13 +133,13 @@ struct PhotoViewer: View {
     @ViewBuilder
     private var content: some View {
         if isGIF, let photo {
-            AnimatedImageView(url: photo.url)
+            AnimatedImageView(url: photo.url).id(photo)
         } else if let photo, let preview = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
             PhotoZoomView(url: photo.url,
                           pixelSize: photo.width > 0 && photo.height > 0 ? CGSize(width: photo.width, height: photo.height)
                                                                           : CGSize(width: preview.width, height: preview.height),
                           preview: preview, controller: zoomer)
-                .id(photo.id)
+                .id(photo)
         } else if photo?.isMissing == true {
             VStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 32)).foregroundStyle(Color.coveWarning)
@@ -152,19 +153,20 @@ struct PhotoViewer: View {
     private func load() async {
         guard let id = model.viewing else { return }
         let next = await library.photo(id)
+        guard !Task.isCancelled, model.viewing == id else { return }
         // Together, so the outgoing photo's picture is never laid out at the incoming one's size.
         photo = next
         // A very large picture's kept preview is small enough to read on the spot, so its blurry thumbnail never shows.
-        image = PhotoImageCache.shared.image(id)
+        image = next.flatMap { PhotoImageCache.shared.image($0) }
             ?? next.flatMap { PhotoPreviews.cached($0.url) }.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
-            ?? library.thumbnails.cached(id)
+            ?? next.flatMap { library.thumbnails.cached(id, version: $0.version) }
         guard let photo, !photo.isMissing else { image = nil; return }
         refreshAlbumNames(for: id)
         if !isGIF {
             let long = max(container.width, container.height, 1200) * (NSScreen.main?.backingScaleFactor ?? 2)
             let decoded = await library.image(at: photo.url, maxPixel: Int(min(long, 6000)))
             guard !Task.isCancelled, model.viewing == id else { return }
-            if let decoded { image = decoded; PhotoImageCache.shared.store(decoded, for: id) }
+            if let decoded { image = decoded; PhotoImageCache.shared.store(decoded, for: photo) }
         }
         await prefetchNeighbours()
     }
@@ -175,7 +177,7 @@ struct PhotoViewer: View {
             let id = model.ids[neighbour]
             guard let next = await library.photo(id), !next.isMissing, next.url.pathExtension.lowercased() != "gif" else { continue }
             if Task.isCancelled { return }
-            if PhotoImageCache.shared.image(id) == nil, let decoded = await library.image(at: next.url, maxPixel: 3200) { PhotoImageCache.shared.store(decoded, for: id) }
+            if PhotoImageCache.shared.image(next) == nil, let decoded = await library.image(at: next.url, maxPixel: 3200) { PhotoImageCache.shared.store(decoded, for: next) }
             // With the height filling the window the screen-sized picture is far too small; the sharp one is made ahead as well.
             if zoomer.fillsNextPicture, next.width * next.height > 4_000_000 { PhotoZoomController.prefetchFull(next.url) }
         }

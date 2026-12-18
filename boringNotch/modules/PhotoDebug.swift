@@ -105,13 +105,28 @@ enum PhotoChecks {
         check("a thumbnail is made, upright for a rotated photo", (thumb?.size.height ?? 0) > (thumb?.size.width ?? 1) && max(thumb?.size.width ?? 0, thumb?.size.height ?? 0) <= 360,
               "\(thumb?.size ?? .zero)")
         check("it is kept on disk", await library.thumbnailBytes() > 0)
-        check("and in memory the second time", library.thumbnails.cached(rotated.id) != nil)
+        check("and in memory the second time", library.thumbnails.cached(rotated.id, version: rotated.version) != nil)
         let gif = await library.thumbnail(for: photo("anim.gif")!)
         check("a GIF has a thumbnail", gif != nil)
         let bigger = await library.image(at: rotated.url, maxPixel: 300)
         check("a picture is scaled to the size asked", max(bigger?.size.width ?? 0, bigger?.size.height ?? 0) <= 300 && (bigger?.size.height ?? 0) > (bigger?.size.width ?? 1))
         library.clearThumbnails()
-        check("clearing the thumbnails empties the cache", await library.thumbnailBytes() == 0 && library.thumbnails.cached(rotated.id) == nil)
+        check("clearing the thumbnails empties the cache", await library.thumbnailBytes() == 0 && library.thumbnails.cached(rotated.id, version: rotated.version) == nil)
+
+        let replacement = photo("disguised.jpg")!
+        let original = await library.thumbnail(for: replacement)
+        do {
+            try Data(contentsOf: rotated.url).write(to: replacement.url, options: .atomic)
+            check("a same-name replacement is detected", await library.refreshIfChanged(replacement))
+            let updated = await library.photo(replacement.id)
+            check("the same photo reports the new dimensions", updated?.width == rotated.width && updated?.height == rotated.height)
+            if let updated {
+                let fresh = await library.thumbnail(for: updated)
+                check("the replacement gets a new thumbnail", fresh != nil && fresh?.tiffRepresentation != original?.tiffRepresentation)
+            }
+        } catch {
+            check("replace a photo in place", false, error.localizedDescription)
+        }
 
         // ---- files that move, vanish, return
         // A bookmark follows a file wherever it goes on the same volume, so a moved or renamed file is simply found again.

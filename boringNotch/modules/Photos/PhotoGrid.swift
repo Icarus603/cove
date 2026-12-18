@@ -53,10 +53,12 @@ struct PhotoCell: View {
         // Reloads when the id changes (a cell is reused as the list scrolls) or the library changed (a file may have gone missing).
         .task(id: "\(id)-\(library.revision)") {
             guard let loaded = await library.photo(id) else { return }
+            guard !Task.isCancelled else { return }
             photo = loaded
-            if let cached = library.thumbnails.cached(id) { image = cached; return }
+            async let watching: Void = library.watch(loaded)
             let made = await library.thumbnail(for: loaded)
             if !Task.isCancelled { image = made }
+            await watching
         }
     }
 }
