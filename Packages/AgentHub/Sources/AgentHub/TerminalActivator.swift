@@ -700,14 +700,19 @@ struct TerminalActivator {
             end if
 
             if targetTerm is not missing value then
+                -- Window/tab references are positional; focusing one reorders windows
+                -- and would turn the next reference into a different window. Pin by id.
+                set winId to id of targetWin
+                set tabId to id of targetTab
+                set termId to id of targetTerm
                 try
-                    select tab targetTab
+                    select tab (first tab of (first window whose id is winId) whose id is tabId)
                 end try
                 try
-                    focus targetTerm
+                    activate window (first window whose id is winId)
                 end try
                 try
-                    activate window targetWin
+                    focus (first terminal whose id is termId)
                 end try
             end if
             activate
