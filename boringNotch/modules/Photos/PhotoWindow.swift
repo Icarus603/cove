@@ -27,6 +27,21 @@ enum AppActivation {
     }
 }
 
+private final class PhotoLibraryWindow: NSWindow {
+    let browser = PhotoBrowserModel()
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.keyCode == 53,
+           event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+           styleMask.contains(.fullScreen), attachedSheet == nil, browser.editing == nil,
+           (firstResponder as? NSTextView)?.hasMarkedText() != true {
+            if !event.isARepeat { toggleFullScreen(nil) }
+            return
+        }
+        super.sendEvent(event)
+    }
+}
+
 @MainActor
 final class PhotoWindowController: NSObject, NSWindowDelegate {
     static let shared = PhotoWindowController()
@@ -41,7 +56,7 @@ final class PhotoWindowController: NSObject, NSWindowDelegate {
         if window == nil {
             // The sidebar is laid out by hand (a system split view would put its own button in the toolbar); the title bar is the
             // shared immersive one (see ImmersiveChrome).
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),
+            let window = PhotoLibraryWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable],
                                   backing: .buffered, defer: false)
             ImmersiveChrome.configure(window, toolbarIdentifier: "CovePhotoToolbar")
@@ -49,7 +64,7 @@ final class PhotoWindowController: NSObject, NSWindowDelegate {
             window.isReleasedWhenClosed = false
             window.collectionBehavior = [.managed, .participatesInCycle, .fullScreenPrimary]
             window.identifier = NSUserInterfaceItemIdentifier("CovePhotoWindow")
-            let hosting = NSHostingController(rootView: PhotoWindowView().coveAccent())
+            let hosting = NSHostingController(rootView: PhotoWindowView(model: window.browser).coveAccent())
             hosting.sizingOptions = []
             window.contentViewController = hosting
             window.delegate = self
@@ -149,7 +164,12 @@ enum PhotoActions {
 struct PhotoWindowView: View {
     /// Set by the screenshot harness only.
     nonisolated(unsafe) static var debugSelectAll = false
-    @StateObject private var model = PhotoBrowserModel()
+    @StateObject private var model: PhotoBrowserModel
+
+    init(model: PhotoBrowserModel? = nil) {
+        _model = StateObject(wrappedValue: model ?? PhotoBrowserModel())
+    }
+
     @ObservedObject private var library = PhotoLibrary.shared
     @State private var confirmRemove = false
     /// The sidebar can be made narrower or wider (the same range as the Player library window), and stays as it was left.
