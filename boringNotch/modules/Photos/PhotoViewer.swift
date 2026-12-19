@@ -59,6 +59,8 @@ struct AnimatedImageView: NSViewRepresentable {
 }
 
 struct PhotoViewer: View {
+    /// Read again when the window buttons are measured, so the controls beside them follow.
+    @ObservedObject private var chrome = ImmersiveChrome.Metrics.shared
     @ObservedObject var model: PhotoBrowserModel
     @ObservedObject private var library = PhotoLibrary.shared
 
@@ -218,7 +220,7 @@ struct PhotoViewer: View {
     // MARK: Controls
 
     /// Floating over the picture, no bar, so the picture keeps the whole window: the few things worth having on the right,
-    /// level with the window buttons (their middle is 23 pt from the top, as 9 + 14 is). Everything else (zoom, slideshow, next and previous) is a gesture or a key.
+    /// level with the window buttons (their middle is 24 pt from the top, as 10 + 14 is). Everything else (zoom, slideshow, next and previous) is a gesture or a key.
     private var topBar: some View {
         HStack(alignment: .center, spacing: 10) {
             Spacer(minLength: 0)

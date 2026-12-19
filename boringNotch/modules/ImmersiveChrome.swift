@@ -17,8 +17,33 @@ import SwiftUI
 
 @MainActor
 enum ImmersiveChrome {
-    /// Space above a 28 pt control (ToolbarMetrics.height) so that it is level with the window buttons.
-    static let controlsTopInset: CGFloat = 9
+    /// Space above a 28 pt control (ToolbarMetrics.height) so that it is level with the window buttons: read off where the window
+    /// buttons really are, as soon as the window has laid them out (10 until then, and in full screen, which has none).
+    static var controlsTopInset: CGFloat { Metrics.shared.controlsTopInset }
+
+    /// What the views read, and are redrawn by when it changes.
+    @MainActor
+    final class Metrics: ObservableObject {
+        static let shared = Metrics()
+        @Published fileprivate(set) var controlsTopInset: CGFloat = 10
+    }
+
+    /// Reads the middle of the close button, which the other two window buttons share, and puts a 28 pt row's middle there.
+    static func measureButtons(in window: NSWindow?) {
+        guard let window, !window.styleMask.contains(.fullScreen),
+              let close = window.standardWindowButton(.closeButton), close.superview != nil else { return }
+        let rect = close.convert(close.bounds, to: nil)
+        guard rect.height > 0 else { return }
+        let inset = window.frame.height - rect.midY - ToolbarMetrics.height / 2
+        if abs(Metrics.shared.controlsTopInset - inset) > 0.01 { Metrics.shared.controlsTopInset = inset }
+    }
+
+    /// The buttons settle a moment after the window is made, and again after full screen.
+    static func measureButtonsSoon(in window: NSWindow?) {
+        for delay in [0.0, 0.1, 0.4, 1.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { measureButtons(in: window) }
+        }
+    }
     /// The band along the top that the title bar owns (measured: the content starts 66 pt down). A press in it is the window's to take,
     /// to drag the window by, so anything that is dragged (the crop box) must stay below it.
     static let titleBarBand: CGFloat = 66
@@ -33,6 +58,7 @@ enum ImmersiveChrome {
         toolbar.showsBaselineSeparator = false
         window.toolbar = toolbar
         window.toolbarStyle = .unified
+        measureButtonsSoon(in: window)
     }
 
     // MARK: Full screen (call from the window delegate)
@@ -58,6 +84,7 @@ enum ImmersiveChrome {
         DispatchQueue.main.async {
             restoreToolbar(window)
             setButtonsVisible(true, in: window)
+            measureButtonsSoon(in: window)
         }
     }
 

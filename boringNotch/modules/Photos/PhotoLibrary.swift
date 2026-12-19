@@ -385,13 +385,17 @@ final class PhotoLibrary: ObservableObject {
         await changed()   // the notch's strip shows the new order too
     }
 
-    /// Moves albums in the sidebar's list (the notch's row of albums follows the same order).
-    func moveAlbums(from source: IndexSet, to destination: Int) async {
+    /// While an album is dragged in the sidebar: it takes the place of the album under the pointer, at once and in memory only.
+    func moveAlbumLive(_ id: Int64, onto target: Int64) {
+        guard id != target, let from = albums.firstIndex(where: { $0.id == id }), let to = albums.firstIndex(where: { $0.id == target }) else { return }
         var order = albums
-        order.move(fromOffsets: source, toOffset: destination)
-        guard order.map(\.id) != albums.map(\.id) else { return }
-        albums = order   // at once, so the row does not jump back while the database catches up
-        try? await store?.setAlbumsOrder(order.map(\.id))
+        order.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        albums = order
+    }
+
+    /// When the drag ends: the order on screen is written down (the notch's row of albums follows the same order).
+    func saveAlbumOrder() async {
+        try? await store?.setAlbumsOrder(albums.map(\.id))
         await changed()
     }
 

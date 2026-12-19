@@ -11,6 +11,8 @@ import AppKit
 import SwiftUI
 
 struct PhotoEditorView: View {
+    /// Read again when the window buttons are measured, so the controls beside them follow.
+    @ObservedObject private var chrome = ImmersiveChrome.Metrics.shared
     @StateObject private var session: PhotoEditSession
     /// Back to the viewer, nothing saved.
     let onClose: () -> Void

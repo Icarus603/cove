@@ -18,6 +18,10 @@ struct PhotoSidebar: View {
     @State private var newName = ""
     @State private var deleting: Album?
     @State private var dropTarget: Int64?
+    /// The album being dragged to a new place, and where every row is on screen, to know which one the pointer is over.
+    @State private var draggingAlbum: Int64?
+    @State private var rowFrames: [Int64: CGRect] = [:]
+    @State private var lastSwap = Date.distantPast
 
 
     var body: some View {
@@ -31,7 +35,7 @@ struct PhotoSidebar: View {
                 ForEach(library.albums) { album in
                     albumRow(album)
                 }
-                .onMove { source, destination in Task { await library.moveAlbums(from: source, to: destination) } }
+
                 if library.albums.isEmpty && !creating {
                     Text("No albums yet. Select photos and choose Add to album, or pick an album when adding.")
                         .font(.system(size: 11)).foregroundStyle(.secondary)
@@ -91,6 +95,17 @@ struct PhotoSidebar: View {
                 }
             }
         }
+        .opacity(draggingAlbum == album.id ? 0.55 : 1)
+        .background(GeometryReader { proxy in
+            let frame = proxy.frame(in: .global)
+            Color.clear
+                .onAppear { rowFrames[album.id] = frame }
+                .onChange(of: frame) { _, frame in rowFrames[album.id] = frame }
+        })
+        // Dragging is read from the mouse itself, so a three-finger drag, which arrives as mouse presses and drags, works like any other.
+        .simultaneousGesture(DragGesture(minimumDistance: 5, coordinateSpace: .global)
+            .onChanged { value in dragAlbum(album.id, at: value.location) }
+            .onEnded { _ in endAlbumDrag() })
         .dropDestination(for: String.self) { items, _ in drop(items, on: album) } isTargeted: { targeted in
             if targeted { dropTarget = album.id } else if dropTarget == album.id { dropTarget = nil }
         }
@@ -98,6 +113,20 @@ struct PhotoSidebar: View {
             Button("Rename") { renameText = album.name; renaming = album.id }
             Button("Delete…", role: .destructive) { deleting = album }
         }
+    }
+
+    private func dragAlbum(_ id: Int64, at point: CGPoint) {
+        if draggingAlbum == nil { draggingAlbum = id }
+        guard draggingAlbum == id, Date().timeIntervalSince(lastSwap) > 0.12,
+              let target = rowFrames.first(where: { $0.key != id && $0.value.minY <= point.y && point.y < $0.value.maxY })?.key else { return }
+        lastSwap = Date()
+        withAnimation(.snappy(duration: 0.18)) { library.moveAlbumLive(id, onto: target) }
+    }
+
+    private func endAlbumDrag() {
+        guard draggingAlbum != nil else { return }
+        draggingAlbum = nil
+        Task { await library.saveAlbumOrder() }
     }
 
     private func commitRename(_ album: Album) {

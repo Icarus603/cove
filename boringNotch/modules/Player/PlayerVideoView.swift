@@ -10,6 +10,8 @@ import AppKit
 import SwiftUI
 
 struct PlayerVideoView: View {
+    /// Read again when the window buttons are measured, so the controls beside them follow.
+    @ObservedObject private var chrome = ImmersiveChrome.Metrics.shared
     @ObservedObject var engine: PlayerEngine
     /// In the notch: a button leads back to the library. In the floating window there is nowhere to go back to.
     var showsBack: Bool
