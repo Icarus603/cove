@@ -22,6 +22,8 @@ final class PhotoBrowserModel: ObservableObject {
     @Published var albumSort: PhotoSort { didSet { UserDefaults.standard.set(albumSort.rawValue, forKey: Self.albumSortKey); reload() } }
     @Published var thumbSize: Double { didSet { UserDefaults.standard.set(thumbSize, forKey: Self.sizeKey) } }
     @Published private(set) var ids: [Int64] = []
+    /// Width over height of each photo in `ids`, for laying out the wall.
+    private(set) var aspects: [Int64: CGFloat] = [:]
     @Published var selection: Set<Int64> = []
     /// Choosing photos is a state of its own, entered with the Select button: outside it a click opens the photo.
     @Published var isSelecting = false
@@ -93,6 +95,9 @@ final class PhotoBrowserModel: ObservableObject {
             guard let self else { return }
             let new = await library.ids(scope: scope, search: search, sort: currentSort)
             guard !Task.isCancelled else { return }
+            let photos = await library.photos(new)
+            guard !Task.isCancelled else { return }
+            aspects = Dictionary(uniqueKeysWithValues: photos.map { ($0.id, CGFloat($0.aspectRatio)) })
             ids = new
             isLoading = false
             if case .album(let id) = scope, library.summaryLoaded, !library.albums.contains(where: { $0.id == id }) { scope = .all }

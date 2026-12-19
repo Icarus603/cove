@@ -2,7 +2,7 @@
 //  PhotoGrid.swift
 //  boringNotch
 //
-//  The wall of thumbnails: square cells, selection, drag to an album, and the right-click menu.
+//  The wall of thumbnails: each photo in its own shape, in rows that fill the width; selection, drag to an album, and the right-click menu.
 //
 
 import AppKit
@@ -11,7 +11,7 @@ import SwiftUI
 struct PhotoCell: View {
     let id: Int64
     let size: CGFloat
-    /// The cell's width when it is not square (the notch strip lays photos out in their own shapes).
+    /// The cell's width when it is not square (the wall and the notch strip lay photos out in their own shapes).
     var width: CGFloat?
     var isSelected = false
     /// The wall is in selection mode: every photo shows whether it is chosen.
@@ -65,6 +65,62 @@ struct PhotoCell: View {
     }
 }
 
+/// Lays photos out in order as rows that fill the width, every photo uncropped.
+enum PhotoRows {
+    struct Item: Identifiable { let id: Int64; let width: CGFloat }
+    struct Row: Identifiable {
+        let items: [Item]
+        let height: CGFloat
+        var id: Int64 { items[0].id }
+    }
+
+    /// The narrowest and widest shape a cell takes: past these a photo would be too thin to click.
+    static let aspectRange: ClosedRange<CGFloat> = 0.2...20
+    /// How much taller than asked a row may be stretched to reach the right edge.
+    static let stretch: CGFloat = 1.35
+
+    /// `height` is the row height aimed at; each row is scaled so that it ends at the right edge. The last row, and a row left short
+    /// by a very wide photo that follows it, keep that height.
+    static func layout(_ ids: [Int64], aspects: [Int64: CGFloat], width: CGFloat, height: CGFloat, spacing: CGFloat) -> [Row] {
+        var rows: [Row] = []
+        var pending: [(id: Int64, aspect: CGFloat)] = []
+        var sum: CGFloat = 0
+
+        func fitted(_ count: Int, _ sum: CGFloat) -> CGFloat { max(width - spacing * CGFloat(count - 1), 1) / sum }
+        func close(_ rowHeight: CGFloat) {
+            rows.append(Row(items: pending.map { Item(id: $0.id, width: $0.aspect * rowHeight) }, height: rowHeight))
+            pending = []
+            sum = 0
+        }
+
+        for id in ids {
+            let aspect = min(max(aspects[id] ?? 1, aspectRange.lowerBound), aspectRange.upperBound)
+            let with = fitted(pending.count + 1, sum + aspect)
+            if with > height {
+                pending.append((id, aspect))
+                sum += aspect
+                continue
+            }
+            // This photo fills the row. It goes in if that leaves the row nearer the asked height than stopping before it.
+            if !pending.isEmpty {
+                let without = fitted(pending.count, sum)
+                if without - height < height - with {
+                    close(without <= height * stretch ? without : height)
+                    pending = [(id, aspect)]
+                    sum = aspect
+                    if fitted(1, sum) <= height { close(fitted(1, sum)) }
+                    continue
+                }
+            }
+            pending.append((id, aspect))
+            sum += aspect
+            close(with)
+        }
+        if !pending.isEmpty { close(min(height, fitted(pending.count, sum))) }
+        return rows
+    }
+}
+
 struct PhotoGridView: View {
     @ObservedObject var model: PhotoBrowserModel
     @ObservedObject private var library = PhotoLibrary.shared
@@ -72,41 +128,50 @@ struct PhotoGridView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let spacing: CGFloat = 8, inset: CGFloat = 14
-            let usable = max(geo.size.width - inset * 2, 1)
-            let columns = max(Int((usable + spacing) / (model.thumbSize + spacing)), 1)
-            let cell = (usable - spacing * CGFloat(columns - 1)) / CGFloat(columns)
+            let inset: CGFloat = 14
+            let rows = PhotoRows.layout(model.ids, aspects: model.aspects, width: max(geo.size.width - inset * 2, 1),
+                                        height: model.thumbSize, spacing: Self.spacing)
             ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(cell), spacing: spacing), count: columns), spacing: spacing) {
-                    ForEach(model.ids, id: \.self) { id in
-                        PhotoCell(id: id, size: cell, isSelected: model.selection.contains(id), selecting: model.isSelecting)
-                            // One click shows the photo; while choosing photos (the Select button) it chooses or un-chooses it, and Shift
-                            // chooses a range.
-                            .onTapGesture {
-                                if model.isSelecting {
-                                    model.click(id, command: !NSEvent.modifierFlags.contains(.shift), shift: NSEvent.modifierFlags.contains(.shift))
-                                } else {
-                                    model.open(id)
-                                }
-                            }
-                            .draggable(dragString(for: id))
-                            // In an album with its own order, a photo dropped on another goes in front of it.
-                            .overlay(alignment: .leading) {
-                                if dropTarget == id { Capsule().fill(Color.effectiveAccent).frame(width: 3).offset(x: -spacing / 2 - 1.5) }
-                            }
-                            .dropDestination(for: String.self) { items, _ in
-                                drop(items, before: id)
-                            } isTargeted: { targeted in
-                                if targeted { dropTarget = id } else if dropTarget == id { dropTarget = nil }
-                            }
-                            .contextMenu { PhotoMenu(model: model, id: id) }
+                LazyVStack(alignment: .leading, spacing: Self.spacing) {
+                    ForEach(rows) { row in
+                        HStack(spacing: Self.spacing) {
+                            ForEach(row.items) { item in cell(item, height: row.height) }
+                        }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, inset).padding(.vertical, 12)
             }
             // A click on empty space clears the selection (the mode stays until Done).
             .background(Color.clear.contentShape(Rectangle()).onTapGesture { model.clearSelection() })
         }
+    }
+
+    private static let spacing: CGFloat = 8
+
+    private func cell(_ item: PhotoRows.Item, height: CGFloat) -> some View {
+        let id = item.id
+        return PhotoCell(id: id, size: height, width: item.width, isSelected: model.selection.contains(id), selecting: model.isSelecting)
+            // One click shows the photo; while choosing photos (the Select button) it chooses or un-chooses it, and Shift
+            // chooses a range.
+            .onTapGesture {
+                if model.isSelecting {
+                    model.click(id, command: !NSEvent.modifierFlags.contains(.shift), shift: NSEvent.modifierFlags.contains(.shift))
+                } else {
+                    model.open(id)
+                }
+            }
+            .draggable(dragString(for: id))
+            // In an album with its own order, a photo dropped on another goes in front of it.
+            .overlay(alignment: .leading) {
+                if dropTarget == id { Capsule().fill(Color.effectiveAccent).frame(width: 3).offset(x: -Self.spacing / 2 - 1.5) }
+            }
+            .dropDestination(for: String.self) { items, _ in
+                drop(items, before: id)
+            } isTargeted: { targeted in
+                if targeted { dropTarget = id } else if dropTarget == id { dropTarget = nil }
+            }
+            .contextMenu { PhotoMenu(model: model, id: id) }
     }
 
     /// A photo dropped on another goes in front of it, in an album that keeps its own order.
