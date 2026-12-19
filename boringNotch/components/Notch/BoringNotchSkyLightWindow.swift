@@ -118,12 +118,7 @@ class BoringNotchSkyLightWindow: NSPanel {
         super.sendEvent(event)
         if event.type == .leftMouseDown,
            contentView?.acceptsFirstResponder == true {
-            // Clicking inside an automatically popped-up Agent alert must not pin it open.
-            let insideAutoAgentAlert = AppModules.isOpenedForAttention
-                && BoringViewCoordinator.shared.currentView.id == AppModules.agents.id
-            if !insideAutoAgentAlert {
-                notchViewModel?.isPinnedOpen = true
-            }
+            notchViewModel?.isPinnedOpen = true
             if !isKeyWindow,
                !NotchTextInputController.shared.isEditing {
                 beginKeyInput()

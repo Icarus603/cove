@@ -33,21 +33,6 @@ struct Shortcuts: View {
                     .foregroundStyle(.secondary)
                     .font(.caption)
             }
-            Section {
-                KeyboardShortcuts.Recorder("Show Agents:", name: .agentToggle)
-                KeyboardShortcuts.Recorder("Approve:", name: .agentApprove)
-                KeyboardShortcuts.Recorder("Always Allow:", name: .agentApproveAlways)
-                KeyboardShortcuts.Recorder("Deny:", name: .agentDeny)
-                KeyboardShortcuts.Recorder("Skip Question:", name: .agentSkipQuestion)
-                KeyboardShortcuts.Recorder("Jump to Terminal:", name: .agentJumpToTerminal)
-            } header: {
-                Text("Agents")
-            } footer: {
-                Text("Approve, deny and skip act on the request shown in the notch; if it is hidden they bring it up instead.")
-                    .multilineTextAlignment(.trailing)
-                    .foregroundStyle(.secondary)
-                    .font(.caption)
-            }
         }
         .accentColor(.effectiveAccent)
     }

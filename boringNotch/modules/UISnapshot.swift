@@ -8,7 +8,6 @@
 //
 
 #if DEBUG
-import AgentHub
 import AppKit
 import Combine
 import NotchKit
@@ -106,18 +105,8 @@ enum UISnapshot {
                 try? p.run()
                 p.waitUntilExit()
             }
-            // COVE_SHOT_SCENARIO=<agent preview scenario>: show that agent state in the closed notch first.
-            if let scenario = env["COVE_SHOT_SCENARIO"] {
-                AppDelegate.current?.closeNotchEverywhere()
-                // Live hook events from real agent sessions on this Mac replace the preview, so re-apply it right up to
-                // the capture.
-                for _ in 0..<8 {
-                    AgentRuntime.shared.debugApply(scenario: scenario, keepCollapsed: true)
-                    await sleep(0.4)
-                }
-            }
             if let screen = NSScreen.main {
-                // COVE_SHOT_BURST=<n>: n captures one second apart, to catch a live agent tool coming and going.
+                // COVE_SHOT_BURST=<n>: n captures one second apart, to catch something changing over time.
                 let burst = Int(env["COVE_SHOT_BURST"] ?? "") ?? 1
                 for index in 1...max(burst, 1) {
                     capture(["-R0,0,\(Int(screen.frame.width)),80"], burst > 1 ? "notch-\(index)" : "notch")
@@ -157,7 +146,7 @@ enum UISnapshot {
                         try? "candle close changed \(candleChanges)x, board price changed \(priceChanges)x, best bid changed \(bidChanges)x, order-book imbalance changed \(shareChanges)x in \(Int(seconds)) s\n".write(toFile: dir + "/sample.txt", atomically: true, encoding: .utf8)
                     }
                 }
-                await sleep(tab == SystemModule.moduleID ? 12 : 5)
+                await sleep(5)
                 capture(["-R0,0,\(Int(screen.frame.width)),420"], "notch-open")
                 // COVE_SHOT_CHART_STEPS="zoom:0.5;pan:150;wait:3;reset": drive the chart and capture after each step.
                 if let steps = env["COVE_SHOT_CHART_STEPS"] {
@@ -246,13 +235,6 @@ enum UISnapshot {
                 NSApp.terminate(nil)
                 return
             }
-            // COVE_SHOT_PET=1 (with -desktopPetEnabled YES on the command line): the desktop pet and its bubble, off screen.
-            if env["COVE_SHOT_PET"] != nil {
-                await petShots(dir: dir)
-                try? "done".write(toFile: dir + "/DONE", atomically: true, encoding: .utf8)
-                NSApp.terminate(nil)
-                return
-            }
             if let fixtures = env["COVE_SHOT_MINIBAR"] {
                 await miniBarShots(fixtures: URL(fileURLWithPath: fixtures), dir: dir)
                 try? "done".write(toFile: dir + "/DONE", atomically: true, encoding: .utf8)
@@ -324,8 +306,8 @@ enum UISnapshot {
                 window.center()
             }
             await sleep(1.5)
-            let all = ["General", "Appearance", "Modules", "Media", "Calendar", "HUD", "Battery", "Shelf", "Player", "Photos", "Markets", "Network", "Agents", "AgentDisplay",
-                       "AgentMascots", "AgentSound", "AgentAutomation", "AgentRemote", "AgentBuddy", "AgentHooks", "Shortcuts", "Advanced", "About"]
+            let all = ["General", "Appearance", "Modules", "Media", "Calendar", "HUD", "Battery", "Shelf", "Player", "Photos", "Markets",
+                       "Shortcuts", "Advanced", "About"]
             let tabs = env["COVE_SHOT_TABS"].map { $0.split(separator: ",").map(String.init) } ?? all
             if let number = SettingsWindowController.shared.window?.windowNumber {
                 for tab in tabs {
@@ -1104,49 +1086,6 @@ enum UISnapshot {
         await shot(d, name: "edit-4-small-window", width: 820, height: 540)
     }
 
-    /// The desktop pet in each pose, and the bubble with each kind of card.
-    static func petShots(dir: String) async {
-        DesktopPet.debugUseOffscreen()   // before start, so no window ever appears on the real screen
-        DesktopPet.start()
-        let runtime = AgentRuntime.shared
-        func capture(_ name: String, _ number: Int?) {
-            guard let number else { return }
-            let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-            p.arguments = ["-x", "-o", "-l\(number)", "\(dir)/\(name).png"]
-            try? p.run(); p.waitUntilExit()
-        }
-        var log: [String] = ["enabled: \(DesktopPet.isEnabled)"]
-        func scene(_ name: String, scenario: String, keepCollapsed: Bool, open: Bool = false, celebrate: Bool = false, hover: Bool = false) async {
-            runtime.debugApply(scenario: scenario, keepCollapsed: keepCollapsed)
-            DesktopPet.debugUseOffscreen()
-            if open { DesktopPet.debugOpenList() }
-            if celebrate { DesktopPet.debugCelebrate() }
-            DesktopPet.debugHover(hover)
-            await sleep(1.6)
-            capture("pet-\(name)", DesktopPet.debugPetWindowNumber)
-            capture("pet-\(name)-bubble", DesktopPet.debugBubbleWindowNumber)
-            log.append("\(name): pet window \(DesktopPet.debugPetWindowNumber.map(String.init) ?? "none"), bubble \(DesktopPet.debugBubbleWindowNumber.map(String.init) ?? "none")")
-        }
-        await scene("1-idle", scenario: "none", keepCollapsed: true)
-        await scene("2-hover", scenario: "none", keepCollapsed: true, hover: true)
-        await scene("3-working", scenario: "working", keepCollapsed: true)
-        await scene("4-approval", scenario: "approval", keepCollapsed: false)
-        await scene("5-question", scenario: "question", keepCollapsed: false)
-        await scene("6-completion", scenario: "completion", keepCollapsed: false)
-        await scene("7-celebrate", scenario: "none", keepCollapsed: true, celebrate: true)
-        await scene("8-list", scenario: "multi", keepCollapsed: true, open: true)
-        // Switched off, the pet must stay away whatever happens: a screen change, a refresh, a drag.
-        UserDefaults.standard.setVolatileDomain(["desktopPetEnabled": false], forName: UserDefaults.argumentDomain)
-        DesktopPet.debugRefresh()
-        await sleep(0.5)
-        log.append("after turning it off: pet visible \(DesktopPet.debugPetWindowVisible), bubble visible \(DesktopPet.debugBubbleWindowVisible)")
-        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
-        await sleep(0.8)
-        log.append("after a screen change while off: pet visible \(DesktopPet.debugPetWindowVisible), bubble visible \(DesktopPet.debugBubbleWindowVisible)")
-        try? log.joined(separator: "\n").write(toFile: dir + "/pet.txt", atomically: true, encoding: .utf8)
-    }
-
     /// The Player's mini bar beside a closed notch, for a video and for a song, drawn in a window off screen.
     static func miniBarShots(fixtures: URL, dir: String) async {
         let library = PlayerLibrary.shared, engine = PlayerEngine.shared
@@ -1417,7 +1356,7 @@ enum UISnapshot {
         // 1. Onboarding (first launch, permissions not yet granted)
         let steps: [(String, OnboardingStep)] = [
             ("onb-1-welcome", .welcome), ("onb-3-calendar", .calendarPermission),
-            ("onb-4-reminders", .remindersPermission), ("onb-5-accessibility", .accessibilityPermission), ("onb-5b-agents", .agents),
+            ("onb-4-reminders", .remindersPermission), ("onb-5-accessibility", .accessibilityPermission), 
             ("onb-6-music", .musicPermission), ("onb-7-finished", .finished),
         ]
         for (name, step) in steps {
@@ -1427,7 +1366,6 @@ enum UISnapshot {
 
         // 2. Settings → Modules
         await render(ModulesSettings().frame(width: 560, height: 720), size: CGSize(width: 560, height: 720), name: "settings-modules", dir: dir)
-        await render(AgentsSettings().frame(width: 560, height: 1500), size: CGSize(width: 560, height: 1500), name: "settings-agents", dir: dir, settle: 1.2)
         await render(Shortcuts().frame(width: 560, height: 700), size: CGSize(width: 560, height: 700), name: "settings-shortcuts", dir: dir)
 
         // 3. The notch
@@ -1465,103 +1403,16 @@ enum UISnapshot {
         defer { try? timeline.write(toFile: dir + "/timeline.txt", atomically: true, encoding: .utf8) }
         snapshot(content, to: "\(dir)/notch-closed.png")
         logGeometry("notch-closed")
-        AgentRuntime.shared.debugApply(scenario: "working")
-        await sleep(1.0)
-        AgentRuntime.shared.debugApply(scenario: "working") // second pass: accessory appears after the first change publishes
-        await sleep(1.0)
-        snapshot(content, to: "\(dir)/notch-closed-with-agent.png")
-        logGeometry("notch-closed-with-agent")
-        // Opening from the mascot must land on the Agents tab.
-        delegate.openNotchEverywhere()
-        await sleep(1.4)
-        try? BoringViewCoordinator.shared.currentView.id.write(toFile: dir + "/open-lands-on.txt", atomically: true, encoding: .utf8)
-        snapshot(content, to: "\(dir)/notch-open-from-mascot.png")
-        logGeometry("notch-open-from-mascot")
-        delegate.closeNotchEverywhere()
-        await sleep(0.8)
-        AgentRuntime.shared.debugReset()
-        await sleep(0.5)
-
         mark("openNotchEverywhere")
         delegate.openNotchEverywhere()
         await sleep(1.2)
-        for module in registry.visibleModules where module.id != "builtin.agents" {
+        for module in registry.visibleModules {
             BoringViewCoordinator.shared.currentView = NotchViews(id: module.id)
             await sleep(1.2)
             snapshot(content, to: "\(dir)/notch-\(module.id).png")
             logGeometry("notch-\(module.id)")
         logGeometry("notch-\(module.id)")
         }
-
-        // Agents: first-run card, then CodeIsland's own preview scenarios.
-        BoringViewCoordinator.shared.currentView = NotchViews(id: "builtin.agents")
-        await sleep(1.2)
-        AgentRuntime.shared.debugReset()
-        await sleep(0.8)
-        snapshot(content, to: "\(dir)/notch-agents-empty.png")
-        logGeometry("notch-agents-empty")
-        for scenario in ["working", "multi", "approval", "question", "completion", "allcli"] {
-            mark("apply scenario \(scenario)")
-            AgentRuntime.shared.debugApply(scenario: scenario)
-            await sleep(1.5)
-            snapshot(content, to: "\(dir)/notch-agents-\(scenario).png")
-            logGeometry("notch-agents-\(scenario) :: \(AgentRuntime.shared.debugSummary()) :: preferred=\(String(describing: AppModules.agents.preferredContentSize))")
-        logGeometry("notch-agents-\(scenario)")
-        }
-        AgentRuntime.shared.debugReset()
-        await sleep(0.8)
-
-        // A tool running right now (as in a live session), through the shipped bridge, with the notch closed.
-        delegate.closeNotchEverywhere()
-        await sleep(0.8)
-        func send(_ json: String) async {
-            let bridge = Process()
-            bridge.executableURL = URL(fileURLWithPath: Bundle.main.bundlePath + "/Contents/Helpers/codeisland-bridge")
-            bridge.arguments = ["--source", "claude"]
-            bridge.environment = ProcessInfo.processInfo.environment
-            let pipe = Pipe()
-            bridge.standardInput = pipe
-            bridge.standardOutput = Pipe()
-            try? bridge.run()
-            pipe.fileHandleForWriting.write(Data(json.utf8))
-            try? pipe.fileHandleForWriting.close()
-            await sleep(0.6)
-            bridge.terminate()
-        }
-        await send(#"{"hook_event_name":"SessionStart","session_id":"snap-live-1","cwd":"/Users/dev/frontend","source":"startup"}"#)
-        await send(#"{"hook_event_name":"UserPromptSubmit","session_id":"snap-live-1","cwd":"/Users/dev/frontend","prompt":"Build the dashboard page"}"#)
-        await send(#"{"hook_event_name":"PreToolUse","session_id":"snap-live-1","cwd":"/Users/dev/frontend","tool_name":"Write","tool_input":{"file_path":"/Users/dev/frontend/src/pages/Dashboard.tsx"}}"#)
-        await sleep(1.5)
-        snapshot(content, to: "\(dir)/notch-closed-live-write.png")
-        logGeometry("notch-closed-live-write :: \(AgentRuntime.shared.debugSummary())")
-        await send(#"{"hook_event_name":"SessionEnd","session_id":"snap-live-1","cwd":"/Users/dev/frontend","reason":"other"}"#)
-        AgentRuntime.shared.debugReset()
-        await sleep(0.6)
-
-        // A real approval request through the shipped bridge: tall content, as on a real machine.
-        delegate.openNotchEverywhere()
-        await sleep(1.0)
-        BoringViewCoordinator.shared.currentView = NotchViews(id: "builtin.agents")
-        await sleep(0.8)
-        let payload = """
-        {"hook_event_name":"PermissionRequest","session_id":"snap-real-1","cwd":"/Users/dev/api-server","tool_name":"Bash","tool_input":{"command":"npm run test -- --coverage && npm run lint -- --max-warnings 0 && npm run build && docker compose -f docker-compose.ci.yml up --abort-on-container-exit --exit-code-from tests && echo finished","description":"Run the whole CI pipeline locally before opening the pull request"},"permission_suggestions":[]}
-        """
-        let bridge = Process()
-        bridge.executableURL = URL(fileURLWithPath: Bundle.main.bundlePath + "/Contents/Helpers/codeisland-bridge")
-        bridge.arguments = ["--source", "claude"]
-        bridge.environment = ProcessInfo.processInfo.environment
-        let pipe = Pipe()
-        bridge.standardInput = pipe
-        bridge.standardOutput = Pipe()
-        try? bridge.run()
-        pipe.fileHandleForWriting.write(Data(payload.utf8))
-        try? pipe.fileHandleForWriting.close()
-        await sleep(2.5)
-        snapshot(content, to: "\(dir)/notch-agents-real-approval.png")
-        logGeometry("notch-agents-real-approval")
-        bridge.terminate()
-        await sleep(0.8)
-        AgentRuntime.shared.debugReset()
     }
 }
 

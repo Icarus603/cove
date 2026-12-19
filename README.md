@@ -42,7 +42,7 @@ Requires **macOS 14 or later**. Built for Apple Silicon.
 2. Cove is not notarized by Apple, so the first time: right-click Cove → **Open**, or allow it in
    **System Settings → Privacy & Security**.
 3. After that Cove updates itself through [Sparkle](https://sparkle-project.org): it checks at launch and every hour, and
-   installs an update when it will not interrupt you (notch closed, settings closed, no agent waiting for you).
+   installs an update when it will not interrupt you (notch closed, settings closed).
    **About → Check for Updates** forces a check.
 
 ## Using Cove
@@ -53,7 +53,7 @@ Requires **macOS 14 or later**. Built for Apple Silicon.
    reminders, accessibility, music). Grant only what you will use; everything else works without them.
 2. **Open the notch.** Point at the notch and hold for a moment; it opens. Move away and it closes. (You can change this to
    a click in **Settings → General**.)
-3. **Switch tabs** with the icons along the top: Home, Shelf, Player, Photos, Markets, System, Agents.
+3. **Switch tabs** with the icons along the top: Home, Shelf, Player, Photos, Markets.
 4. **Open Settings** with the gear in the open notch, or the Cove icon in the menu bar. **Settings → Modules** chooses which
    tabs you see, and the pages under **Features** set up each one.
 5. **Make it yours.** **Settings → Advanced** has a custom accent colour; every sidebar, button and focus ring follows it.
@@ -128,15 +128,6 @@ Keys are left alone while you are typing in a search field.
 3. **Settings → Markets** has the rising and falling colours, a *Hide balance* switch and an optional **read-only** Binance API
    key to show your balances. Cove cannot trade, and you should never give it a key that can.
 
-### Watch your coding agents (Agents)
-
-1. Start Claude Code, Codex, Gemini CLI, Cursor or any of 30+ other agents in a terminal or editor as usual.
-2. A mascot beside the closed notch shows what they are doing. Open the notch from it to land on the **Agents** tab: every
-   session with its state, and any tool call or question waiting for you.
-3. **Approve or deny** a tool call, or answer a question, right there.
-4. **Settings → Agents → Connections** lists the tools Cove found on this Mac. Hooks are added for them after their configs are backed up,
-   and you can switch any off.
-
 ### Move files through the Shelf
 
 **Drag files onto the notch** to park them on the Shelf, then drag them out into another app, or send them with AirDrop. In
@@ -154,8 +145,6 @@ items), then drag any selected item and the whole group comes out together.
 | **Player** | An audio and video library with playlists, a queue, a pop-out window and a mini player. |
 | **Photos** | A reference-based photo library with your own albums, a large window and a quick-look strip. |
 | **Markets** | Live Binance prices and candlestick charts, from 5 minutes to a month. |
-| **System** | CPU, memory and cache, GPU, power draw and battery, free disk space and its traffic, and network speed, with the last minute charted. |
-| **Agents** | Live status of Claude Code, Codex, Gemini CLI, Cursor and 30+ other coding agents. |
 
 ### Player
 
@@ -186,12 +175,6 @@ items), then drag any selected item and the whole group comes out together.
 - A searchable watchlist; configurable rising and falling colours.
 - Read-only. **Cove cannot trade.**
 
-### Agents
-
-From [CodeIsland](https://github.com/wxtsky/CodeIsland): live status for Claude Code, Codex, Gemini CLI, Cursor and 30+ other
-coding agents; approve tool calls and answer questions from the notch; a mascot beside the closed notch; opening the notch
-from it lands on this tab.
-
 ### Home and Shelf
 
 Media controls, calendar, HUDs and the drag-and-drop shelf come from
@@ -211,7 +194,7 @@ You need Xcode.
 xcodebuild -project boringNotch.xcodeproj -scheme boringNotch build
 ```
 
-Each package has its own tests: `swift test` inside and `Packages/AgentHub`.
+Each package has its own tests: `swift test --package-path Packages/NotchKit`.
 Headless checks for the Player and Photos logic live in `scripts/` (`test-player.sh`, `test-indicators.sh`) and in the
 screenshot harness (`scripts/shots.sh`). `python3 scripts/make_banner.py` redraws the banner above.
 
@@ -221,7 +204,6 @@ screenshot harness (`scripts/shots.sh`). `python3 scripts/make_banner.py` redraw
 boringNotch/              the app (a fork of Boring.Notch)
   modules/                Player, Photos, Markets and the other tabs
 Packages/NotchKit         NotchModule and ModuleRegistry (the tab system)
-Packages/AgentHub         CodeIsland's engine, hook bridge and agent tab
 Design/make_icons.swift   draws the app and menu bar icons
 scripts/                  packaging, update feed, banner and test scripts
 docs/                     README images
@@ -241,10 +223,9 @@ losing it means installed copies can no longer verify updates.
 
 ## License
 
-[GPL-3.0](LICENSE). Includes MIT-licensed code from CodeIsland; its notice is in `Packages/AgentHub/LICENSE-CodeIsland`.
+[GPL-3.0](LICENSE).
 
 ## Credits
 
-Cove is built on [Boring.Notch](https://github.com/TheBoredTeam/boring.notch) and
-[CodeIsland](https://github.com/wxtsky/CodeIsland), and uses [Sparkle](https://sparkle-project.org) for updates. Thanks to
-their authors.
+Cove is built on [Boring.Notch](https://github.com/TheBoredTeam/boring.notch)
+and uses [Sparkle](https://sparkle-project.org) for updates. Thanks to its authors.

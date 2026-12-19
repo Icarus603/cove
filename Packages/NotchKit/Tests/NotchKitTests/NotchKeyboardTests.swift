@@ -236,8 +236,6 @@ struct ShelfDragAndHomeTests {
         #expect(NotchKeyboard.remembersPageOnClose(rememberEnabled: true, isShelfPage: true, shelfIsEmpty: false))
         #expect(NotchKeyboard.remembersPageOnClose(rememberEnabled: true, isShelfPage: false, shelfIsEmpty: true))
         #expect(!NotchKeyboard.remembersPageOnClose(rememberEnabled: false, isShelfPage: false, shelfIsEmpty: false))
-        #expect(!NotchKeyboard.remembersPageOnClose(rememberEnabled: true, isShelfPage: false, shelfIsEmpty: false,
-                                                    pageChosenByApp: true))
     }
 
     @Test func expiredRememberedPageIsDroppedAtOpening() {

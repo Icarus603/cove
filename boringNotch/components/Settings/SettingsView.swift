@@ -40,16 +40,6 @@ struct SettingsView: View {
             ("Photos", "Photos", "photo.on.rectangle"),
             ("Markets", "Markets", "chart.line.uptrend.xyaxis"),
         ]),
-        ("Agents", [
-            ("Agents", "Connections", "sparkles"),
-            ("AgentDisplay", "Agent Display", "rectangle.3.group"),
-            ("AgentMascots", "Mascots", "face.smiling"),
-            ("AgentSound", "Sounds", "speaker.wave.2"),
-            ("AgentAutomation", "Automation", "bolt.badge.automatic"),
-            ("AgentRemote", "Remote Hosts", "network"),
-            ("AgentBuddy", "Buddy", "dot.radiowaves.left.and.right"),
-            ("AgentHooks", "Hooks", "link"),
-        ]),
         ("More", [
             ("Shortcuts", "Shortcuts", "keyboard"),
             ("Advanced", "Advanced", "gearshape.2"),
@@ -137,10 +127,6 @@ struct SettingsView: View {
                     Shortcuts()
                 case "Modules":
                     ModulesSettings()
-                case "Agents":
-                    AgentsSettings()
-                case "AgentDisplay", "AgentMascots", "AgentSound", "AgentAutomation", "AgentRemote", "AgentBuddy", "AgentHooks":
-                    AgentSettingsPage(id: selectedTab)
                 case "Advanced":
                     Advanced()
                 case "About":
