@@ -73,6 +73,15 @@ final class PhotoStore: @unchecked Sendable {
                 try database.exec("ALTER TABLE photos ADD COLUMN version TEXT NOT NULL DEFAULT ''")
                 database.userVersion = 3
             }
+            if database.userVersion < 4 {
+                // v4: an order of their own for the albums. They start in the order they were made.
+                try database.exec("ALTER TABLE albums ADD COLUMN position REAL NOT NULL DEFAULT 0")
+                let albumIDs = try database.prepare("SELECT id FROM albums ORDER BY created ASC, id ASC").rows([]) { $0.int(0) }
+                for (index, album) in albumIDs.enumerated() {
+                    try database.run("UPDATE albums SET position = ? WHERE id = ?", [.double(Double(index + 1)), .int(album)])
+                }
+                database.userVersion = 4
+            }
         }
     }
 
@@ -254,15 +263,27 @@ final class PhotoStore: @unchecked Sendable {
         try await perform { db in
             try db.prepare("""
                 SELECT a.id, a.name, a.created, COUNT(ap.photo_id) FROM albums a
-                LEFT JOIN album_photos ap ON ap.album_id = a.id GROUP BY a.id ORDER BY a.created ASC, a.id ASC
+                LEFT JOIN album_photos ap ON ap.album_id = a.id GROUP BY a.id ORDER BY a.position ASC, a.created ASC, a.id ASC
                 """).rows { Album(id: $0.int(0), name: $0.text(1), created: Date(timeIntervalSince1970: $0.double(2)), count: Int($0.int(3))) }
         }
     }
 
     func createAlbum(named name: String) async throws -> Int64 {
         try await perform { db in
-            try db.run("INSERT INTO albums(name, created) VALUES (?, ?)", [.text(name), .double(Date().timeIntervalSince1970)])
+            try db.run("INSERT INTO albums(name, created, position) VALUES (?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM albums))",
+                       [.text(name), .double(Date().timeIntervalSince1970)])
             return db.lastInsertRowID
+        }
+    }
+
+    /// Writes the order of the albums: these, in this order.
+    func setAlbumsOrder(_ ordered: [Int64]) async throws {
+        try await perform { db in
+            try db.transaction {
+                for (index, id) in ordered.enumerated() {
+                    try db.run("UPDATE albums SET position = ? WHERE id = ?", [.double(Double(index + 1)), .int(id)])
+                }
+            }
         }
     }
 

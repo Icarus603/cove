@@ -156,6 +156,7 @@ enum PhotoActions {
                     summary.albumNote = note
                     PhotoLibrary.shared.lastSummary = summary
                 }
+                AddToAlbumChooser.remember(destination)
             }
         }
     }
@@ -172,6 +173,7 @@ struct PhotoWindowView: View {
 
     @ObservedObject private var library = PhotoLibrary.shared
     @State private var confirmRemove = false
+    @State private var confirmRemoveFromAlbum = false
     /// The sidebar can be made narrower or wider (the same range as the Player library window), and stays as it was left.
     @AppStorage("photos.sidebarWidth") private var sidebarWidth: Double = 220
 
@@ -207,6 +209,13 @@ struct PhotoWindowView: View {
         .onExitCommand { if model.viewing == nil { model.endSelecting() } }
         .confirmationDialog(String(localized: "Remove \(model.selection.count) photos from the library?"), isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Remove from Library", role: .destructive) { model.removeTargets(model.targets(for: nil)); model.clearSelection() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The files stay where they are.")
+        }
+        .confirmationDialog(String(localized: "Remove \(model.selection.count) photos from this album?"), isPresented: $confirmRemoveFromAlbum, titleVisibility: .visible) {
+            Button("Remove from Album") { model.removeTargets(model.targets(for: nil)); model.clearSelection() }
+            Button("Remove from Album and Library", role: .destructive) { model.removeTargetsFromLibrary(model.targets(for: nil)); model.clearSelection() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("The files stay where they are.")
@@ -249,9 +258,10 @@ struct PhotoWindowView: View {
         if let id = request.photo { model.open(id) }
     }
 
-    /// In an album the photos only leave the album; from All Photos a few are removed at once, many ask first.
+    /// In an album it asks whether the photos leave the library too; from All Photos a few are removed at once, many ask first.
     private func handleRemove() {
-        if case .all = model.scope, model.selection.count > 1 { confirmRemove = true }
+        if case .album = model.scope { confirmRemoveFromAlbum = true }
+        else if model.selection.count > 1 { confirmRemove = true }
         else { model.removeTargets(model.targets(for: nil)); model.clearSelection() }
     }
 
@@ -441,6 +451,22 @@ final class AddToAlbumChooser: NSObject {
     private let nameField = NSTextField()
     private let albums: [Album]
     private let newTag = -1
+    private static let rememberedKey = "photos.lastAddAlbum"
+
+    /// The album the last add went into, so the next one starts there. An add with no album forgets it; a new album is remembered once made.
+    static func remember(_ destination: PhotoLibrary.Destination) {
+        switch destination {
+        case .none:
+            UserDefaults.standard.removeObject(forKey: rememberedKey)
+        case .existing(let id):
+            UserDefaults.standard.set(Int(id), forKey: rememberedKey)
+        case .new(let name):
+            let trimmed = name.trimmingCharacters(in: .whitespaces)
+            if let album = PhotoLibrary.shared.albums.first(where: { $0.name == trimmed }) {
+                UserDefaults.standard.set(Int(album.id), forKey: rememberedKey)
+            }
+        }
+    }
 
     init(albums: [Album]) {
         self.albums = albums
@@ -457,6 +483,10 @@ final class AddToAlbumChooser: NSObject {
         if !albums.isEmpty { popup.menu?.addItem(.separator()) }
         let new = NSMenuItem(title: String(localized: "New album…"), action: nil, keyEquivalent: ""); new.tag = newTag
         popup.menu?.addItem(new)
+        if let saved = UserDefaults.standard.object(forKey: Self.rememberedKey) as? Int,
+           let index = albums.firstIndex(where: { Int($0.id) == saved }) {
+            popup.selectItem(withTag: index + 1)
+        }
         popup.target = self
         popup.action = #selector(changed)
         nameField.placeholderString = String(localized: "Album name")

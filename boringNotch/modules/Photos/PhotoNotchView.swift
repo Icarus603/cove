@@ -16,6 +16,26 @@ final class PhotoNotchModel: ObservableObject {
 
     @Published var scope: PhotoScope = PhotoScope.saved { didSet { PhotoScope.saved = scope; reload() } }
     @Published private(set) var ids: [Int64] = []
+    /// `ids` laid out in two rows, each photo as wide as its own shape. Made here, not in the view, which is built afresh each time the
+    /// notch opens: the strip is there at once.
+    @Published private(set) var rows: [[StripItem]] = [[], []]
+    struct StripItem: Identifiable { let id: Int64; let width: CGFloat }
+    static let rowHeight: CGFloat = 104
+    static let spacing: CGFloat = 4
+    static let widthRange: ClosedRange<CGFloat> = 24...3000
+
+    /// Puts each photo, in order, at the end of the shorter row, so the two rows come out about as long.
+    static func layout(_ photos: [Photo]) -> [[StripItem]] {
+        var result: [[StripItem]] = [[], []]
+        var lengths: [CGFloat] = [0, 0]
+        for photo in photos {
+            let width = min(max((rowHeight * photo.aspectRatio).rounded(), widthRange.lowerBound), widthRange.upperBound)
+            let row = lengths[0] <= lengths[1] ? 0 : 1
+            result[row].append(StripItem(id: photo.id, width: width))
+            lengths[row] += width + spacing
+        }
+        return result
+    }
     /// How far the strip is scrolled, for each album (and All Photos): exactly where the user stopped, mid-photo included. The tab's view
     /// is built afresh each time the notch opens, so the place is kept here.
     var offsets: [PhotoScope: CGFloat] = [:]
@@ -42,8 +62,12 @@ final class PhotoNotchModel: ObservableObject {
             let isAlbum: Bool = { if case .album = requested { return true } else { return false } }()
             let all = await PhotoLibrary.shared.ids(scope: requested, sort: isAlbum ? .manual : .takenNewest)
             guard !Task.isCancelled else { return }
+            let shown = Array(all.prefix(300))
+            let photos = await PhotoLibrary.shared.photos(shown)
+            guard !Task.isCancelled else { return }
             idsScope = requested
-            ids = Array(all.prefix(300))
+            rows = Self.layout(photos)
+            ids = shown
             if case .album(let id) = scope, PhotoLibrary.shared.summaryLoaded, !PhotoLibrary.shared.albums.contains(where: { $0.id == id }) { scope = .all }
         }
     }
@@ -182,11 +206,15 @@ struct PhotoNotchView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHGrid(rows: [GridItem(.fixed(104), spacing: 4), GridItem(.fixed(104), spacing: 4)], spacing: 4) {
-                        ForEach(model.ids, id: \.self) { id in
-                            PhotoCell(id: id, size: 104)
-                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                .onTapGesture { PhotoWindowController.shared.show(scope: model.scope, photo: id) }
+                    VStack(alignment: .leading, spacing: PhotoNotchModel.spacing) {
+                        ForEach(0..<2, id: \.self) { row in
+                            LazyHStack(spacing: PhotoNotchModel.spacing) {
+                                ForEach(model.rows[row]) { item in
+                                    PhotoCell(id: item.id, size: PhotoNotchModel.rowHeight, width: item.width)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                        .onTapGesture { PhotoWindowController.shared.show(scope: model.scope, photo: item.id) }
+                                }
+                            }
                         }
                     }
                     // Inside the scroll view, so it can find it: keeps the offset as the user scrolls and goes back to it when built.

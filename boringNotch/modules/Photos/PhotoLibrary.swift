@@ -385,6 +385,16 @@ final class PhotoLibrary: ObservableObject {
         await changed()   // the notch's strip shows the new order too
     }
 
+    /// Moves albums in the sidebar's list (the notch's row of albums follows the same order).
+    func moveAlbums(from source: IndexSet, to destination: Int) async {
+        var order = albums
+        order.move(fromOffsets: source, toOffset: destination)
+        guard order.map(\.id) != albums.map(\.id) else { return }
+        albums = order   // at once, so the row does not jump back while the database catches up
+        try? await store?.setAlbumsOrder(order.map(\.id))
+        await changed()
+    }
+
     func renameAlbum(_ id: Int64, to name: String) async {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }

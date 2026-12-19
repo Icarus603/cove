@@ -172,6 +172,12 @@ final class PhotoBrowserModel: ObservableObject {
         }
     }
 
+    /// Takes photos out of the library altogether (and so out of every album). Files are never touched.
+    func removeTargetsFromLibrary(_ targets: [Int64]) {
+        guard !targets.isEmpty else { return }
+        Task { await library.remove(targets) }
+    }
+
     func show(toast text: String) {
         toast = text
         toastTask?.cancel()

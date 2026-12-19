@@ -11,6 +11,8 @@ import SwiftUI
 struct PhotoCell: View {
     let id: Int64
     let size: CGFloat
+    /// The cell's width when it is not square (the notch strip lays photos out in their own shapes).
+    var width: CGFloat?
     var isSelected = false
     /// The wall is in selection mode: every photo shows whether it is chosen.
     var selecting = false
@@ -25,7 +27,7 @@ struct PhotoCell: View {
         ZStack {
             Rectangle().fill(Color.secondary.opacity(0.12))
             if let image {
-                Image(nsImage: image).resizable().scaledToFill()
+                Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
             } else if photo?.isMissing == true {
                 VStack(spacing: 3) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.coveWarning)
@@ -33,7 +35,7 @@ struct PhotoCell: View {
                 }
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: width ?? size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: Self.corner(for: size), style: .continuous))
         .overlay {
             if isSelected {

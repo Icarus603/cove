@@ -31,6 +31,7 @@ struct PhotoSidebar: View {
                 ForEach(library.albums) { album in
                     albumRow(album)
                 }
+                .onMove { source, destination in Task { await library.moveAlbums(from: source, to: destination) } }
                 if library.albums.isEmpty && !creating {
                     Text("No albums yet. Select photos and choose Add to album, or pick an album when adding.")
                         .font(.system(size: 11)).foregroundStyle(.secondary)

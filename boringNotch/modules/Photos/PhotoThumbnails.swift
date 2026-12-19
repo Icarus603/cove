@@ -29,8 +29,10 @@ private actor Gate {
 }
 
 final class PhotoThumbnails: @unchecked Sendable {
-    /// The long side, in pixels. Enough for a 180 pt cell on a retina display.
+    /// The short side, in pixels. Cells show the picture cropped to a square, so it is the short side that has to fill a 180 pt cell on a
+    /// retina display; a long panorama or scroll gets a long side to match (up to `longestSide`).
     static let maxPixel = 360
+    static let longestSide = 8192
 
     private let directory: URL
     private final class Entry {
@@ -45,10 +47,17 @@ final class PhotoThumbnails: @unchecked Sendable {
         self.directory = directory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         memory.countLimit = 1500
+        memory.totalCostLimit = 160 * 1024 * 1024
     }
 
     private func file(for id: Int64) -> URL {
         directory.appendingPathComponent("\(id % 256)", isDirectory: true).appendingPathComponent("\(id).jpg")
+    }
+
+    /// What a decoded picture holds in memory, in bytes, so the cache is held to a size and not only a count.
+    private static func cost(_ image: NSImage) -> Int {
+        let rep = image.representations.first
+        return max((rep?.pixelsWide ?? Int(image.size.width)) * (rep?.pixelsHigh ?? Int(image.size.height)) * 4, 1)
     }
 
     func cached(_ id: Int64, version: String) -> NSImage? {
@@ -63,13 +72,13 @@ final class PhotoThumbnails: @unchecked Sendable {
         defer { Task { await gate.leave() } }
         if Task.isCancelled { return nil }
         let path = file(for: id)
-        let key = Data((version + "\n").utf8)
+        let key = Data(("v2|" + version + "\n").utf8)
         if let data = try? Data(contentsOf: path), data.starts(with: key),
            let image = NSImage(data: data.dropFirst(key.count)) {
-            memory.setObject(Entry(version, image), forKey: NSNumber(value: id))
+            memory.setObject(Entry(version, image), forKey: NSNumber(value: id), cost: Self.cost(image))
             return image
         }
-        guard let image = Self.makeThumbnail(url: url, maxPixel: Self.maxPixel) else { return nil }
+        guard let image = Self.makeThumbnail(url: url, maxPixel: Self.maxPixel, fillingSquare: true) else { return nil }
         try? FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
         let jpeg = NSMutableData()
         if let destination = CGImageDestinationCreateWithData(jpeg, UTType.jpeg.identifier as CFString, 1, nil) {
@@ -79,13 +88,22 @@ final class PhotoThumbnails: @unchecked Sendable {
             }
         }
         let result = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
-        memory.setObject(Entry(version, result), forKey: NSNumber(value: id))
+        memory.setObject(Entry(version, result), forKey: NSNumber(value: id), cost: Self.cost(result))
         return result
     }
 
     /// Decodes a scaled-down copy straight from the file, with the orientation applied.
-    static func makeThumbnail(url: URL, maxPixel: Int) -> CGImage? {
+    /// With `fillingSquare`, `maxPixel` is the short side instead: a wide or tall picture is decoded larger so a square crop stays sharp.
+    static func makeThumbnail(url: URL, maxPixel: Int, fillingSquare: Bool = false) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        var maxPixel = maxPixel
+        if fillingSquare,
+           let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let w = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+           let h = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue, min(w, h) > 0 {
+            let ratio = max(w, h) / min(w, h)
+            maxPixel = min(Self.longestSide, max(maxPixel, Int((Double(maxPixel) * ratio).rounded(.up))))
+        }
         return CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
