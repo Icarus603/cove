@@ -37,7 +37,7 @@ final class VolumeManager: NSObject, ObservableObject {
     @MainActor func increase(stepDivisor: Float = 1.0) {
         let divisor = max(stepDivisor, 0.25)
         let delta = step / Float32(divisor)
-        let current = readVolumeInternal() ?? rawVolume
+        let current = (readVolumeInternal() ?? rawVolume).onStepGrid
         let target = max(0, min(1, current + delta))
         setAbsolute(target)
         BoringViewCoordinator.shared.toggleSneakPeek(status: true, type: .volume, value: CGFloat(target))
@@ -46,7 +46,7 @@ final class VolumeManager: NSObject, ObservableObject {
     @MainActor func decrease(stepDivisor: Float = 1.0) {
         let divisor = max(stepDivisor, 0.25)
         let delta = step / Float32(divisor)
-        let current = readVolumeInternal() ?? rawVolume
+        let current = (readVolumeInternal() ?? rawVolume).onStepGrid
         let target = max(0, min(1, current - delta))
         setAbsolute(target)
         BoringViewCoordinator.shared.toggleSneakPeek(status: true, type: .volume, value: CGFloat(target))
@@ -368,6 +368,15 @@ final class VolumeManager: NSObject, ObservableObject {
             self.rawVolume = volume
             self.isMuted = muted
         }
+    }
+}
+
+extension Float {
+    /// A device stores a level a hair off what was written (0.5 reads back as 0.4999), so a
+    /// reading within a hair of a sixteenth is that sixteenth; anything else is left alone.
+    var onStepGrid: Float {
+        let snapped = (self * 16).rounded() / 16
+        return abs(self - snapped) < 0.004 ? snapped : self
     }
 }
 

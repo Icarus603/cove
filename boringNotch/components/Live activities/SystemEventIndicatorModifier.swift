@@ -61,7 +61,7 @@ struct SystemEventIndicatorModifier: View {
             if (eventType != .mic) {
                 DraggableProgressBar(value: $value)
                 if Defaults[.showClosedNotchHUDPercentage] {
-                    Text("\(Int(value * 100))%")
+                    Text("\(Int((value * 100).rounded()))%")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.white)
                         .monospacedDigit()

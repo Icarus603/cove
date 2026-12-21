@@ -30,7 +30,7 @@ final class BrightnessManager: ObservableObject {
 	@MainActor func setRelative(delta: Float) {
 		Task { @MainActor in
 			let starting = await client.currentScreenBrightness() ?? rawBrightness
-			let target = max(0, min(1, starting + delta))
+			let target = max(0, min(1, starting.onStepGrid + delta))
 			let ok = await client.setScreenBrightness(target)
 			if ok {
 				publish(brightness: target, touchDate: true)
@@ -91,7 +91,7 @@ final class KeyboardBacklightManager: ObservableObject {
 	@MainActor func setRelative(delta: Float) {
 		Task { @MainActor in
 			let starting = await client.currentKeyboardBrightness() ?? rawBrightness
-			let target = max(0, min(1, starting + delta))
+			let target = max(0, min(1, starting.onStepGrid + delta))
 			let ok = await client.setKeyboardBrightness(target)
 			if ok {
 				publish(brightness: target, touchDate: true)
