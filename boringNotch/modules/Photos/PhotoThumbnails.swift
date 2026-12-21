@@ -129,6 +129,11 @@ final class PhotoThumbnails: @unchecked Sendable {
         return total
     }
 
+    /// Lets the ones in memory go; those on disk stay.
+    func releaseMemory() {
+        memory.removeAllObjects()
+    }
+
     /// Throws them all away; they are made again when needed.
     func clear() {
         memory.removeAllObjects()

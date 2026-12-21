@@ -10,6 +10,8 @@
 #if DEBUG
 import AppKit
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
 @MainActor
 enum PhotoChecks {
@@ -568,6 +570,83 @@ extension PhotoChecks {
 }
 
 /// The editor's hit test, reachable from the checks.
+extension PhotoChecks {
+    /// COVE_SHOT_PHOTO_MEMORY=1: large photos decoded the way the viewer does it, then the window closing; the memory has to come back.
+    static func memory() async -> String {
+        var lines: [String] = []
+        var failures = 0
+        func check(_ name: String, _ ok: Bool, _ detail: String = "") {
+            if !ok { failures += 1 }
+            lines.append((ok ? "PASS " : "FAIL ") + name + (detail.isEmpty ? "" : "  [\(detail)]"))
+        }
+        func note(_ text: String) { lines.append("NOTE " + text) }
+        let fm = FileManager.default
+        let work = fm.temporaryDirectory.appendingPathComponent("cove-photo-memory-\(UUID().uuidString)")
+        try? fm.createDirectory(at: work, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: work) }
+        let library = PhotoLibrary(directory: work.appendingPathComponent("lib"))
+
+        func footprintMB() -> Double {
+            var info = task_vm_info_data_t()
+            var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+            let result = withUnsafeMutablePointer(to: &info) {
+                $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+            }
+            return result == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
+        }
+        let bigDir = work.appendingPathComponent("big")
+        try? fm.createDirectory(at: bigDir, withIntermediateDirectories: true)
+        var bigFiles: [URL] = []
+        for index in 0..<4 {
+            let file = bigDir.appendingPathComponent("big\(index).jpg")
+            let width = 6000, height = 4000
+            if let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) {
+                context.setFillColor(CGColor(red: CGFloat(index) / 4, green: 0.4, blue: 0.6, alpha: 1))
+                context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+                if let image = context.makeImage(),
+                   let destination = CGImageDestinationCreateWithURL(file as CFURL, UTType.jpeg.identifier as CFString, 1, nil) {
+                    CGImageDestinationAddImage(destination, image, nil)
+                    if CGImageDestinationFinalize(destination) { bigFiles.append(file) }
+                }
+            }
+        }
+        await library.importURLs([bigDir])
+        let bigPhotos = await library.photos(await library.ids(scope: .all, search: "big"))
+        note("written \(bigFiles.count), in the library \(bigPhotos.count): \(bigPhotos.map { "\($0.width)x\($0.height)" })")
+        let baseline = footprintMB()
+        var decodedCount = 0
+        for photo in bigPhotos {
+            if let image = await library.image(at: photo.url, maxPixel: 6000) {
+                decodedCount += 1
+                // Drawn once, as the viewer does: only then does the picture take its pixels in memory.
+                if let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                   let context = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0,
+                                           space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                    context.draw(cg, in: CGRect(x: 0, y: 0, width: 64, height: 64))
+                }
+                await MainActor.run { PhotoImageCache.shared.store(image, for: photo) }
+            }
+            _ = await library.thumbnails.thumbnail(id: photo.id, url: photo.url, version: photo.version)
+            PhotoZoomController.prefetchFull(photo.url)
+        }
+        note("decoded for the viewer: \(decodedCount)")
+        var filled = footprintMB()
+        for _ in 0..<40 where filled - baseline < 600 { try? await Task.sleep(nanoseconds: 250_000_000); filled = footprintMB() }
+        await MainActor.run { PhotoWindowController.releaseDecodedPictures(library: library) }
+        var released = footprintMB()
+        for _ in 0..<20 where released - baseline > 100 { try? await Task.sleep(nanoseconds: 250_000_000); released = footprintMB() }
+        note(String(format: "footprint: %.0f MB before, %.0f MB with %d large photos decoded, %.0f MB after the window closes", baseline, filled, bigPhotos.count, released))
+        check("the large photos were decoded and held", bigPhotos.count == 4 && filled - baseline > 300, String(format: "+%.0f MB", filled - baseline))
+        let emptied = await MainActor.run { bigPhotos.allSatisfy { PhotoImageCache.shared.image($0) == nil && library.thumbnails.cached($0.id, version: $0.version) == nil } }
+        check("nothing is left in the viewer's or the thumbnails' memory", emptied)
+        check("closing the window gives that memory back", released - baseline < 100, String(format: "+%.0f MB left", released - baseline))
+
+        lines.append(failures == 0 ? "ALL PASSED" : "\(failures) FAILED")
+        return lines.joined(separator: "\n") + "\n"
+    }
+}
+
 enum CropOverlayProbe {
     static func handle(_ p: CGPoint, _ box: CGRect) -> CropHandle? { PhotoEditHitTest.handle(at: p, box: box) }
 }

@@ -254,6 +254,13 @@ enum UISnapshot {
                 NSApp.terminate(nil)
                 return
             }
+            if env["COVE_SHOT_PHOTO_MEMORY"] != nil {
+                let report = await PhotoChecks.memory()
+                try? report.write(toFile: dir + "/photo_memory.txt", atomically: true, encoding: .utf8)
+                try? "done".write(toFile: dir + "/DONE", atomically: true, encoding: .utf8)
+                NSApp.terminate(nil)
+                return
+            }
             if env["COVE_SHOT_ALBUM_ORDER"] != nil {
                 let report = await PhotoChecks.albumOrder()
                 try? report.write(toFile: dir + "/album_order.txt", atomically: true, encoding: .utf8)

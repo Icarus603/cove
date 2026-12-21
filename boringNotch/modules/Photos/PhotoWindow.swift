@@ -119,9 +119,17 @@ final class PhotoWindowController: NSObject, NSWindowDelegate {
         return pending
     }
 
+    /// Decoded pictures held for quick paging: hundreds of megabytes that nothing shows once the window is gone.
+    static func releaseDecodedPictures(library: PhotoLibrary = .shared) {
+        PhotoImageCache.shared.clear()
+        PhotoZoomController.releaseDecoded()
+        library.thumbnails.releaseMemory()
+    }
+
     func windowWillClose(_ notification: Notification) {
         AppActivation.windowClosed("photos")
         minimumSize = Self.librarySize
+        Self.releaseDecodedPictures()
         // Let go of the window (and with it the view, its model and the slideshow timer) once this call has returned.
         DispatchQueue.main.async { [weak self] in self?.window = nil }
     }

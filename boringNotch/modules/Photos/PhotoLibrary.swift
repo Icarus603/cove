@@ -151,8 +151,6 @@ final class PhotoLibrary: ObservableObject {
 
     // MARK: Adding
 
-    /// Adds image files and folders (searched recursively). Returns what happened, for the summary the user sees.
-    @discardableResult
     /// Makes the previews of the very large photos ahead of time, quietly. Left for later on low power.
     func prepareLargePhotos() {
         Task(priority: .utility) {
@@ -165,6 +163,8 @@ final class PhotoLibrary: ObservableObject {
         }
     }
 
+    /// Adds image files and folders (searched recursively). Returns what happened, for the summary the user sees.
+    @discardableResult
     func importURLs(_ urls: [URL]) async -> PhotoImportSummary {
         var summary = PhotoImportSummary()
         guard let store else { return summary }
