@@ -104,7 +104,7 @@ enum PhotoChecks {
         // ---- thumbnails and pictures
         let rotated = photo("IMG_0002.jpg")!
         let thumb = await library.thumbnail(for: rotated)
-        check("a thumbnail is made, upright for a rotated photo", (thumb?.size.height ?? 0) > (thumb?.size.width ?? 1) && max(thumb?.size.width ?? 0, thumb?.size.height ?? 0) <= 360,
+        check("a thumbnail is made, upright for a rotated photo, its short side the cell's", (thumb?.size.height ?? 0) > (thumb?.size.width ?? 1) && min(thumb?.size.width ?? 0, thumb?.size.height ?? 0) == CGFloat(PhotoThumbnails.maxPixel),
               "\(thumb?.size ?? .zero)")
         check("it is kept on disk", await library.thumbnailBytes() > 0)
         check("and in memory the second time", library.thumbnails.cached(rotated.id, version: rotated.version) != nil)
@@ -145,21 +145,30 @@ enum PhotoChecks {
         let farPath = (await library.photo(acrossFolders.id))?.path
         check("so is one moved to another folder", farPath?.hasSuffix("elsewhere/deep/IMG_0003.jpg") == true, "\(String(describing: farPath))")
 
-        // A file that is really gone (deleted, or on a disk that is not connected) is marked missing, not dropped.
+        // A file deleted from a connected disk is gone for good: its photo leaves the library.
         let goneSource = photo("IMG_0003.jpg")!
-        let kept = work.appendingPathComponent("backup/IMG_0003.jpg")
-        try? fm.createDirectory(at: kept.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? fm.copyItem(at: farAway, to: kept)
         try? fm.removeItem(at: farAway)
         await library.checkAvailability()
-        check("a deleted file is marked missing, not dropped", (await library.photo(goneSource.id))?.isMissing == true && library.photoCount == 12 && library.missingCount == 1,
+        check("a deleted file's photo is dropped", await library.photo(goneSource.id) == nil && library.photoCount == 11 && library.missingCount == 0,
               "missing=\(library.missingCount) count=\(library.photoCount)")
-        check("a missing photo has no thumbnail", await library.thumbnail(for: (await library.photo(goneSource.id))!) == nil)
+        // One on a disk that is not connected may come back, so it stays, marked missing.
+        let offline = URL(fileURLWithPath: "/Volumes/CoveTestDisk-\(UUID().uuidString)", isDirectory: true)
+        let away = photo("photo.png")!
+        let kept = work.appendingPathComponent("backup/photo.png")
+        try? fm.createDirectory(at: kept.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? fm.copyItem(at: away.url, to: kept)
+        await library.relocate(away.id, to: offline.appendingPathComponent("photo.png"))
+        await library.checkAvailability()
+        check("a photo on a disconnected disk is marked missing, not dropped", (await library.photo(away.id))?.isMissing == true && library.photoCount == 11 && library.missingCount == 1,
+              "missing=\(library.missingCount) count=\(library.photoCount)")
+        if let missingPhoto = await library.photo(away.id) {
+            check("a missing photo has no thumbnail", await library.thumbnail(for: missingPhoto) == nil)
+        } else { check("a missing photo has no thumbnail", false, "the photo is gone") }
         let found = await library.relocateMissing(inFolder: work.appendingPathComponent("backup"))
         check("a folder search reconnects a missing file by name", found == 1 && library.missingCount == 0, "found=\(found) missing=\(library.missingCount)")
         // ambiguity: two files with the same name are not guessed between
         let ambiguous = photo("IMG_0002.jpg")!
-        try? fm.removeItem(at: ambiguous.url)
+        await library.relocate(ambiguous.id, to: offline.appendingPathComponent("IMG_0002.jpg"))
         for folder in ["twin1", "twin2"] {
             let target = work.appendingPathComponent("\(folder)/IMG_0002.jpg")
             try? fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -171,6 +180,34 @@ enum PhotoChecks {
         check("two candidates with the same name are not guessed", ambiguousFound == 0 && library.missingCount == 1, "found=\(ambiguousFound) missing=\(library.missingCount)")
         await library.relocate(ambiguous.id, to: work.appendingPathComponent("twin1/IMG_0002.jpg"))
         check("a file can be located by hand", library.missingCount == 0)
+
+        // ---- previews of very large photos: the ones no photo uses any more are deleted
+        let previewDir = work.appendingPathComponent("previews"), previewMedia = work.appendingPathComponent("preview-media")
+        try? fm.createDirectory(at: previewDir, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: previewMedia, withIntermediateDirectories: true)
+        let unchanged = previewMedia.appendingPathComponent("a.jpg"), edited = previewMedia.appendingPathComponent("b.jpg")
+        try? fm.copyItem(at: fixtures.appendingPathComponent("trip/IMG_0001.jpg"), to: unchanged)
+        try? fm.copyItem(at: fixtures.appendingPathComponent("trip/IMG_0001.jpg"), to: edited)
+        let hourAgo = Date().addingTimeInterval(-3600)
+        func writePreview(_ file: URL?, at date: Date) {
+            guard let file else { return }
+            fm.createFile(atPath: file.path, contents: Data("preview".utf8))
+            try? fm.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+        }
+        let keptPreview = PhotoPreviews.file(for: unchanged, in: previewDir)
+        let editedPreview = PhotoPreviews.file(for: edited, in: previewDir)
+        writePreview(keptPreview, at: hourAgo)
+        writePreview(editedPreview, at: hourAgo)
+        writePreview(previewDir.appendingPathComponent("0000orphan.jpg"), at: hourAgo)
+        try? fm.setAttributes([.modificationDate: hourAgo], ofItemAtPath: edited.path)
+        let pruneStart = Date().addingTimeInterval(-60)
+        writePreview(previewDir.appendingPathComponent("ffffjustmade.jpg"), at: Date())
+        let pruned = PhotoPreviews.prune(keeping: [unchanged, edited], madeBefore: pruneStart, in: previewDir)
+        let leftPreviews = Set((try? fm.contentsOfDirectory(atPath: previewDir.path)) ?? [])
+        check("the previews of an edited photo and of one no longer in the library are deleted", pruned == 2
+              && !leftPreviews.contains("0000orphan.jpg") && !leftPreviews.contains(editedPreview?.lastPathComponent ?? "-"), "deleted=\(pruned) left=\(leftPreviews.sorted())")
+        check("a photo's current preview stays", keptPreview.map { leftPreviews.contains($0.lastPathComponent) } ?? false)
+        check("one made while the cleaning ran stays", leftPreviews.contains("ffffjustmade.jpg"))
 
         // ---- removing
         let before = library.photoCount

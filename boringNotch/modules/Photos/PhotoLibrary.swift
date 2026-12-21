@@ -32,11 +32,14 @@ final class PhotoLibrary: ObservableObject {
     @Published private(set) var problem: String?
 
     let directory: URL
+    /// A library in a folder of its own (a test run), not the user's.
+    private let isSandboxed: Bool
     private(set) var store: PhotoStore?
     let thumbnails: PhotoThumbnails
     private var photoCache: [Int64: Photo] = [:]
 
     init(directory: URL? = nil) {
+        isSandboxed = directory != nil
         if let directory {
             self.directory = directory
         } else {
@@ -151,13 +154,17 @@ final class PhotoLibrary: ObservableObject {
 
     // MARK: Adding
 
-    /// Makes the previews of the very large photos ahead of time, quietly. Left for later on low power.
+    /// Makes the previews of the very large photos ahead of time, quietly, and deletes those no photo uses any more. Left
+    /// for later on low power.
     func prepareLargePhotos() {
+        let start = Date()
         Task(priority: .utility) {
             let all = await photos(await ids(scope: .all))
-            for photo in all where !photo.isMissing && photo.width * photo.height >= PhotoPreviews.minimumPixels {
+            let large = all.filter { !$0.isMissing && $0.width * $0.height >= PhotoPreviews.minimumPixels }.map(\.url)
+            // The previews are shared by every library in Caches: only the user's own library decides which go.
+            if !isSandboxed { await Task.detached(priority: .utility) { PhotoPreviews.prune(keeping: large, madeBefore: start) }.value }
+            for url in large {
                 if ProcessInfo.processInfo.isLowPowerModeEnabled { return }
-                let url = photo.url
                 await Task.detached(priority: .utility) { _ = PhotoPreviews.make(url) }.value
             }
         }

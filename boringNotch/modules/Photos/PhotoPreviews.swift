@@ -21,10 +21,25 @@ enum PhotoPreviews {
         .appendingPathComponent("app.cove.notch/PhotoPreviews", isDirectory: true)
 
     /// One per file as it is now: a changed file gets a new one.
-    private static func file(for url: URL) -> URL? {
+    static func file(for url: URL, in folder: URL = folder) -> URL? {
         guard let version = Photo.fileVersion(url) else { return nil }
         let digest = SHA256.hash(data: Data("\(url.path)|\(version)".utf8))
         return folder.appendingPathComponent(digest.prefix(16).map { String(format: "%02x", $0) }.joined() + ".jpg")
+    }
+
+    /// Deletes the kept previews that no photo uses any more: the file changed, moved or left the library. One written at or
+    /// after `since` stays, as another import may have just made it. Returns how many were deleted.
+    @discardableResult
+    static func prune(keeping urls: [URL], madeBefore since: Date, in folder: URL = folder) -> Int {
+        let keep = Set(urls.compactMap { file(for: $0, in: folder)?.lastPathComponent })
+        let key = URLResourceKey.contentModificationDateKey
+        guard let items = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [key]) else { return 0 }
+        var deleted = 0
+        for item in items where !keep.contains(item.lastPathComponent) {
+            let modified = (try? item.resourceValues(forKeys: [key]).contentModificationDate) ?? .distantFuture
+            if modified < since, (try? FileManager.default.removeItem(at: item)) != nil { deleted += 1 }
+        }
+        return deleted
     }
 
     static func cached(_ url: URL) -> CGImage? {

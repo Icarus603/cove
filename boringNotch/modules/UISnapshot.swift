@@ -254,6 +254,47 @@ enum UISnapshot {
                 NSApp.terminate(nil)
                 return
             }
+            // COVE_SHOT_SETTINGS_SIDEBAR=1: the settings window off screen at its usual size; how tall the sidebar's content is
+            // against the room it has.
+            if env["COVE_SHOT_SETTINGS_SIDEBAR"] != nil {
+                var report: [String] = []
+                if let window = SettingsWindowController.shared.window {
+                    window.setContentSize(NSSize(width: 700, height: 600))
+                    window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+                    window.orderFront(nil)
+                    await sleep(1.5)
+                    func scrollViews(_ view: NSView) -> [NSScrollView] { (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews) }
+                    if let content = window.contentView {
+                        for scroll in scrollViews(content) {
+                            let frame = scroll.convert(scroll.bounds, to: nil)
+                            guard frame.minX < 50 else { continue }
+                            let document = scroll.documentView?.frame.height ?? 0
+                            report.append(String(format: "sidebar scroll: frame y=%.1f h=%.1f, visible %.1f, content %.1f, insets top %.1f bottom %.1f, overflow %.1f",
+                                                 frame.minY, frame.height, scroll.contentView.bounds.height, document,
+                                                 scroll.contentInsets.top, scroll.contentInsets.bottom, document - scroll.contentView.bounds.height))
+                            if let table = scroll.documentView as? NSTableView {
+                                for row in 0..<table.numberOfRows {
+                                    let rect = table.rect(ofRow: row)
+                                    report.append(String(format: "row %d y=%.1f h=%.1f", row, rect.minY, rect.height))
+                                }
+                                report.append(String(format: "intercell %.1f rowSizeStyle %d", table.intercellSpacing.height, table.effectiveRowSizeStyle.rawValue))
+                                report.append("auto heights \(table.usesAutomaticRowHeights), rowHeight \(table.rowHeight), delegate \(String(describing: table.delegate.map { type(of: $0) })), table \(type(of: table))")
+                                report.append("vertical elasticity \(scroll.verticalScrollElasticity.rawValue), scroller \(scroll.hasVerticalScroller)")
+                            }
+                        }
+                        let capture = Process()
+                        capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+                        capture.arguments = ["-x", "-o", "-l", "\(window.windowNumber)", dir + "/settings_sidebar.png"]
+                        try? capture.run()
+                        capture.waitUntilExit()
+                    }
+                    window.orderOut(nil)
+                }
+                try? report.joined(separator: "\n").write(toFile: dir + "/settings_sidebar.txt", atomically: true, encoding: .utf8)
+                try? "done".write(toFile: dir + "/DONE", atomically: true, encoding: .utf8)
+                NSApp.terminate(nil)
+                return
+            }
             if env["COVE_SHOT_PHOTO_MEMORY"] != nil {
                 let report = await PhotoChecks.memory()
                 try? report.write(toFile: dir + "/photo_memory.txt", atomically: true, encoding: .utf8)

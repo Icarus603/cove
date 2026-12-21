@@ -54,6 +54,13 @@ struct SettingsView: View {
         Self.sidebarGroups.flatMap(\.items).first { $0.id == selectedTab }?.title ?? "General"
     }
 
+    /// The regular sidebar's text and icon sizes. The small style puts 4 pt above and below, so rows are 30 pt, 2 shorter than regular.
+    private static let rowTextSize: CGFloat = 13
+    private static let rowIconSize: CGFloat = 17
+    private static let rowIconColumn: CGFloat = 25.5
+    private static let rowIconGap: CGFloat = 4
+    private static let rowContentHeight: CGFloat = 22
+
     private var sidebar: some View {
             List {
                 ForEach(Self.sidebarGroups.indices, id: \.self) { index in
@@ -63,14 +70,16 @@ struct SettingsView: View {
                             Button {
                                 selectedTab = item.id
                             } label: {
-                                Label {
-                                    Text(item.title)
-                                        .foregroundStyle(selected ? Color.white : Color.primary)
-                                } icon: {
+                                HStack(spacing: Self.rowIconGap) {
                                     Image(systemName: item.icon)
+                                        .font(.system(size: Self.rowIconSize))
                                         .foregroundStyle(selected ? Color.white : Color.effectiveAccent)
+                                        .frame(width: Self.rowIconColumn)
+                                    Text(item.title)
+                                        .font(.system(size: Self.rowTextSize))
+                                        .foregroundStyle(selected ? Color.white : Color.primary)
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .frame(maxWidth: .infinity, minHeight: Self.rowContentHeight, alignment: .leading)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -85,6 +94,10 @@ struct SettingsView: View {
                 }
             }
             .listStyle(SidebarListStyle())
+            // The small row style only for its lower minimum height: text and icons keep the regular size, and the rows are a little
+            // shorter than regular ones, so the whole list fits a window of the usual height. While it fits it does not move under a swipe.
+            .environment(\.sidebarRowSize, .small)
+            .scrollBounceBehavior(.basedOnSize)
             .tint(.effectiveAccent)
     }
 
