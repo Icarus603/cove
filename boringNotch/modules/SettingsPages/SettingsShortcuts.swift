@@ -33,6 +33,19 @@ struct Shortcuts: View {
                     .foregroundStyle(.secondary)
                     .font(.caption)
             }
+            Section {
+                KeyboardShortcuts.Recorder("Open the Record tab:", name: .recorderOpen)
+                KeyboardShortcuts.Recorder("Record system audio:", name: .recorderSystemAudio)
+                KeyboardShortcuts.Recorder("Record this screen:", name: .recorderScreen)
+                KeyboardShortcuts.Recorder("Record the front window:", name: .recorderWindow)
+                KeyboardShortcuts.Recorder("Record an area:", name: .recorderArea)
+                KeyboardShortcuts.Recorder("Pause or resume:", name: .recorderPause)
+                KeyboardShortcuts.Recorder("Stop:", name: .recorderStop)
+                KeyboardShortcuts.Recorder("Save this frame:", name: .recorderSaveFrame)
+                KeyboardShortcuts.Recorder("Magnifier:", name: .recorderMagnifier)
+            } header: {
+                Text("Record")
+            }
         }
         .accentColor(.effectiveAccent)
     }

@@ -37,6 +37,7 @@ final class AutoUpdater: NSObject, SPUUpdaterDelegate {
 
     private func installIfQuiet() {
         guard let handler = install else { return }
+        guard !MainActor.assumeIsolated({ RecorderController.shared.isActive }) else { return }
         guard isQuiet || Date().timeIntervalSince(waitingSince) > longestWait else { return }
         timer?.invalidate(); timer = nil
         install = nil

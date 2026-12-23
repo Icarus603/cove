@@ -1,0 +1,618 @@
+//
+//  RecorderView.swift
+//  boringNotch
+//
+//  The Record tab: what to record, with the microphone in plain sight; then, while recording, the time, both sounds and the controls.
+//  A header, a row of cards and a strip, like the System tab, and the same height throughout.
+//
+
+import AVFoundation
+import Defaults
+import SwiftUI
+
+struct RecorderView: View {
+    @ObservedObject private var recorder = RecorderController.shared
+    @StateObject private var choices = CaptureChoices()
+    @State private var choosing: RecordingSource?
+    #if DEBUG
+    static var debugChoosing: RecordingSource?
+    #endif
+
+    static let spacing: CGFloat = 8
+    static let headerHeight: CGFloat = 18
+    static let cardHeight: CGFloat = 84
+    static let stripHeight: CGFloat = 60
+    static let bodyHeight = cardHeight + spacing + stripHeight
+    static let contentHeight = headerHeight + spacing + bodyHeight + spacing
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Self.spacing) {
+            header.frame(height: Self.headerHeight)
+            Group {
+                if recorder.isRunning || recorder.phase == .saving {
+                    RecordingPane()
+                } else if choosing != nil {
+                    ChoicePane(choices: choices, back: leaveChoosing)
+                } else {
+                    VStack(spacing: Self.spacing) {
+                        sources.frame(height: Self.cardHeight)
+                        HStack(spacing: Self.spacing) {
+                            MicrophoneCard()
+                            OptionsCard()
+                        }
+                        .frame(height: Self.stripHeight)
+                    }
+                }
+            }
+            .frame(height: Self.bodyHeight)
+        }
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onChange(of: recorder.isActive) { if recorder.isActive { leaveChoosing() } }
+        .onDisappear { choices.stop() }
+        #if DEBUG
+        .onAppear { if let source = Self.debugChoosing { choosing = source; choices.load(source) } }
+        #endif
+    }
+
+    private var header: some View {
+        HStack(spacing: 6) {
+            if let problem = recorder.problem {
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 9)).foregroundStyle(SystemHue.alert.color)
+                Text(text(for: problem)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 8)
+                if problem.settingsPane != nil { link("Open System Settings") { recorder.openPrivacySettings() } }
+                link("Dismiss") { recorder.dismissProblem() }
+            } else {
+                if recorder.isRunning { RecordingDot(isPaused: recorder.phase == .paused, size: 6) }
+                else { Circle().fill(Color.white.opacity(0.35)).frame(width: 6, height: 6) }
+                Text(status).font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                if recorder.phase == .idle, let last = recorder.last, FileManager.default.fileExists(atPath: last.path) {
+                    link("Last recording") { RecordingEditorController.open(last) }
+                }
+                Text(verbatim: formatSummary).font(.notchNumber(size: 10, weight: .medium)).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func link(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(title).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.9)).underline() }.buttonStyle(.plain)
+    }
+
+    private var status: LocalizedStringKey {
+        switch recorder.phase {
+        case .idle: return "Ready to record"
+        case .countdown, .starting: return "Starting…"
+        case .recording: return "Recording"
+        case .paused: return "Paused"
+        case .saving: return "Saving…"
+        }
+    }
+
+    private func text(for problem: RecorderController.Problem) -> String {
+        switch problem {
+        case .screenPermission: return String(localized: "Cove needs Screen & System Audio Recording access, for sound too.")
+        case .microphonePermission: return String(localized: "Cove has no access to the microphone.")
+        case .cameraPermission: return String(localized: "Cove needs Camera access to film an iPhone or iPad.")
+        case .failed(let message): return message
+        }
+    }
+
+    private var formatSummary: String {
+        let audio = Defaults[.recorderAudioFormat]
+        let sound = audio.isLossless ? audio.rawValue.uppercased() : "\(audio.rawValue.uppercased()) \(Defaults[.recorderAudioBitRate])"
+        return "\(sound) · \(Defaults[.recorderVideoCodec] == .hevc ? "H.265" : "H.264") \(Defaults[.recorderFrameRate]) fps"
+    }
+
+    private var sources: some View {
+        HStack(spacing: Self.spacing) {
+            ForEach(RecordingSource.allCases, id: \.self) { source in
+                SourceCard(source: source) { choose(source) }
+            }
+        }
+        .disabled(recorder.isActive)
+    }
+
+    private func choose(_ source: RecordingSource) {
+        switch source {
+        case .systemAudio: recorder.start(.systemAudio)
+        case .screen where NSScreen.screens.count == 1: recorder.start(.display(CGMainDisplayID()))
+        case .area: CaptureChoices.chooseArea()
+        default:
+            choices.load(source)
+            withAnimation(.smooth(duration: 0.25)) { choosing = source }
+        }
+    }
+
+    private func leaveChoosing() {
+        choices.stop()
+        withAnimation(.smooth(duration: 0.25)) { choosing = nil }
+    }
+}
+
+// MARK: - Pieces
+
+/// The small square a card's symbol sits in, as on the System cards.
+private struct Chip: View {
+    let symbol: String
+    let color: Color
+    var size: CGFloat = 16
+    /// Filled with the user's accent instead: something is switched on.
+    var isOn = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.53, weight: .semibold))
+            .foregroundStyle(isOn ? Color.onAccent : color)
+            .frame(width: size, height: size)
+            .background { if isOn { AccentFill(shape: shape) } else { shape.fill(color.opacity(0.18)) } }
+    }
+}
+
+/// The accent as a surface, with a hairline that sets it off from the notch however dark the user's colour is.
+private struct AccentFill<S: InsettableShape>: View {
+    let shape: S
+    var body: some View { shape.fill(Color.effectiveAccent).overlay(shape.strokeBorder(Color.white.opacity(0.35), lineWidth: 0.75)) }
+}
+
+private struct SourceCard: View {
+    let source: RecordingSource
+    let action: () -> Void
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 9) {
+                Chip(symbol: source.symbol, color: source.hue.color, size: 34)
+                Text(source.title).font(.system(size: 11, weight: .medium)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(hovering && isEnabled ? 0.07 : 0)))
+            .notchCard()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(isEnabled ? 1 : 0.45)
+        .onHover { hovering = $0 }
+    }
+}
+
+/// Off: a struck-through microphone, dimmed, and a line that says only the Mac is heard. On: the accent, and which microphone it is.
+private struct MicrophoneCard: View {
+    @ObservedObject private var recorder = RecorderController.shared
+    @Default(.recorderMicrophone) private var isOn
+    @Default(.recorderMicrophoneID) private var chosen
+    @State private var devices: [Microphone] = []
+
+    private var inUse: Microphone? { Microphone.resolve(chosen.isEmpty ? .automatic : .device(chosen), among: devices) }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Chip(symbol: isOn ? "mic.fill" : "mic.slash.fill", color: .white.opacity(0.5), size: 34, isOn: isOn)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(isOn ? "Microphone on" : "Microphone off").font(.system(size: 12, weight: .semibold)).foregroundStyle(isOn ? .primary : .secondary)
+                if isOn { picker } else {
+                    Text("Only the Mac's own sound is recorded").font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 4)
+            Toggle("Microphone", isOn: Binding(get: { isOn }, set: { recorder.setMicrophone($0) }))
+                .toggleStyle(.switch).controlSize(.small).labelsHidden()
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .notchCard()
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(isOn ? 0.45 : 0), lineWidth: 1))
+        .animation(.easeOut(duration: 0.15), value: isOn)
+        .onAppear { devices = Microphone.all() }
+        .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasConnectedNotification).merge(with: NotificationCenter.default.publisher(for: AVCaptureDevice.wasDisconnectedNotification)).receive(on: DispatchQueue.main)) { _ in
+            devices = Microphone.all()
+        }
+    }
+
+    private var picker: some View {
+        Menu {
+            Button { chosen = "" } label: { mark("Automatic", chosen.isEmpty) }
+            Divider()
+            ForEach(devices.filter { $0.kind != .virtual }) { device in item(device) }
+            let virtual = devices.filter { $0.kind == .virtual }
+            if !virtual.isEmpty { Section("Virtual, no voice of their own") { ForEach(virtual) { item($0) } } }
+        } label: {
+            HStack(spacing: 4) {
+                if inUse?.kind == .bluetooth { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(SystemHue.alert.color) }
+                Text(verbatim: inUse?.name ?? "—").lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
+            }
+            .font(.system(size: 10)).foregroundStyle(.secondary).contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true)
+        .help(inUse?.kind == .bluetooth ? Text("Using a Bluetooth headset's microphone makes everything you hear in it dull.") : Text("Microphone"))
+    }
+
+    private func item(_ device: Microphone) -> some View {
+        Button { chosen = device.id } label: { mark("\(device.name)", chosen == device.id) }
+    }
+
+    @ViewBuilder private func mark(_ title: LocalizedStringKey, _ on: Bool) -> some View {
+        if on { Label(title, systemImage: "checkmark") } else { Text(title) }
+    }
+}
+
+/// For films: what is in the picture besides the picture.
+private struct OptionsCard: View {
+    @Default(.recorderSystemAudio) private var sound
+    @Default(.recorderCursor) private var cursor
+    @Default(.recorderPointerRing) private var ring
+    @Default(.recorderAutoStop) private var autoStop
+
+    var body: some View {
+        HStack(spacing: 0) {
+            OptionButton(symbol: sound ? "speaker.wave.2.fill" : "speaker.slash.fill", title: "Sound", isOn: sound) { sound.toggle() }
+                .help(Text("Record the sound along with the picture"))
+            OptionButton(symbol: "cursorarrow", title: "Pointer", isOn: cursor) { cursor.toggle() }
+            OptionButton(symbol: "cursorarrow.rays", title: "Ring", isOn: ring) { ring.toggle() }
+                .help(Text("A ring round the pointer that shows clicks"))
+            CameraMenu()
+            Menu {
+                Picker("Stop after", selection: $autoStop) {
+                    Text("Never").tag(0)
+                    ForEach([5, 15, 30, 45, 60, 90, 120, 180], id: \.self) { Text("\($0) minutes").tag($0) }
+                }
+                .pickerStyle(.inline)
+            } label: { OptionLabel(symbol: "timer", title: autoStop == 0 ? "Stop after" : "\(autoStop) min", isOn: autoStop > 0) }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        }
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .notchCard()
+    }
+}
+
+private struct OptionLabel: View {
+    let symbol: String
+    let title: LocalizedStringKey?
+    let isOn: Bool
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(systemName: symbol)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(isOn ? Color.onAccent : Color.white.opacity(0.4))
+                .frame(width: 34, height: 21)
+                .background { if isOn { AccentFill(shape: Capsule()) } }
+            if let title { Text(title) }
+        }
+        .modifier(OptionTitle(isOn: isOn))
+    }
+}
+
+private struct OptionTitle: ViewModifier {
+    let isOn: Bool
+    func body(content: Content) -> some View {
+        content.font(.system(size: 9.5, weight: .medium)).foregroundStyle(isOn ? .primary : .secondary).lineLimit(1).minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+    }
+}
+
+private struct OptionButton: View {
+    let symbol: String
+    let title: LocalizedStringKey
+    let isOn: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { OptionLabel(symbol: symbol, title: title, isOn: isOn) }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// Your camera, or a connected iPhone's screen, in a window over what is being filmed.
+private struct CameraMenu: View {
+    var showsTitle = true
+    @ObservedObject private var overlays = RecorderController.shared.overlays
+
+    var body: some View {
+        Menu {
+            let cameras = RecorderOverlays.cameras()
+            if cameras.isEmpty { Text("No camera found") }
+            ForEach(cameras, id: \.uniqueID) { camera in
+                Button { overlays.toggleCamera(camera) } label: {
+                    if overlays.cameraID == camera.uniqueID { Label(camera.localizedName, systemImage: "checkmark") } else { Text(verbatim: camera.localizedName) }
+                }
+            }
+            let devices = CaptureChoices.devices()
+            if !devices.isEmpty {
+                Divider()
+                ForEach(devices, id: \.uniqueID) { device in
+                    Button { overlays.toggleDevice(device) } label: {
+                        if overlays.showsDevice { Label(device.localizedName, systemImage: "checkmark") } else { Text(verbatim: device.localizedName) }
+                    }
+                }
+            }
+        } label: { OptionLabel(symbol: "web.camera.fill", title: showsTitle ? "Camera" : nil, isOn: overlays.cameraID != nil || overlays.showsDevice) }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+    }
+}
+
+// MARK: - Choosing
+
+private struct ChoicePane: View {
+    @ObservedObject var choices: CaptureChoices
+    let back: () -> Void
+    @Default(.recorderDeviceMuted) private var muted
+    @Default(.recorderDevicePreset) private var preset
+
+    private static let barHeight: CGFloat = 28
+
+    var body: some View {
+        VStack(spacing: RecorderView.spacing) {
+            Group {
+                if choices.choices.isEmpty {
+                    VStack(spacing: 6) {
+                        if choices.isLoading { ProgressView().controlSize(.small) }
+                        else { Text(choices.source == .device ? "Connect an iPhone or iPad with a cable and unlock it." : "Nothing to record is open.").font(.callout).foregroundStyle(.secondary) }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .notchCard()
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: RecorderView.spacing) {
+                            ForEach(choices.choices) { choice in
+                                ChoiceCard(choice: choice, symbol: choices.source.symbol, isSelected: choices.selected.contains(choice.id)) { choices.toggle(choice.id) }
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: .infinity)
+            bar.frame(height: Self.barHeight)
+        }
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var bar: some View {
+        HStack(spacing: 8) {
+            ToolbarPillButton(title: "Back", symbol: "chevron.left", action: back)
+            if choices.source == .device {
+                Picker("Quality", selection: $preset) {
+                    Text("Low").tag(CaptureTarget.DevicePreset.low)
+                    Text("Medium").tag(CaptureTarget.DevicePreset.medium)
+                    Text("High").tag(CaptureTarget.DevicePreset.high)
+                }
+                .labelsHidden().fixedSize()
+                Toggle("Without its sound", isOn: $muted).toggleStyle(.checkbox).font(.system(size: 11))
+                    .help(Text("While you are on a call on the phone, its sound cannot be recorded"))
+            } else {
+                Button { choices.load(choices.source) } label: { ToolbarPillLabel(title: "Refresh", symbol: "arrow.clockwise") }.buttonStyle(.plain)
+            }
+            Spacer()
+            if choices.selected.count > 1 { Text("\(choices.selected.count) selected").font(.notchNumber(size: 11)).foregroundStyle(.secondary) }
+            ToolbarPillButton(title: "Record", symbol: "record.circle", prominent: true) {
+                if let target = choices.target { RecorderController.shared.start(target, subject: choices.subject) }
+            }
+            .disabled(choices.selected.isEmpty)
+            .opacity(choices.selected.isEmpty ? 0.4 : 1)
+        }
+    }
+}
+
+private struct ChoiceCard: View {
+    let choice: CaptureChoices.Choice
+    let symbol: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                ZStack {
+                    if let picture = choice.picture {
+                        Image(nsImage: picture).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    } else if let icon = choice.icon {
+                        Image(nsImage: icon).resizable().scaledToFit().frame(width: 46, height: 46)
+                    } else {
+                        Image(systemName: symbol).font(.system(size: 26, weight: .light)).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                HStack(spacing: 4) {
+                    if choice.picture != nil, let icon = choice.icon { Image(nsImage: icon).resizable().frame(width: 13, height: 13) }
+                    Text(verbatim: choice.title).font(.system(size: 10, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                }
+            }
+            .padding(8)
+            .frame(width: 142)
+            .frame(maxHeight: .infinity)
+            .notchCard()
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(isSelected ? 0.8 : 0), lineWidth: 1.5))
+            .overlay(alignment: .topTrailing) {
+                if isSelected {
+                    Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.onAccent)
+                        .frame(width: 18, height: 18).background(AccentFill(shape: Circle())).padding(6)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(Text(verbatim: [choice.title, choice.detail].compactMap { $0 }.joined(separator: " · ")))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+// MARK: - Recording
+
+private struct RecordingPane: View {
+    @ObservedObject private var recorder = RecorderController.shared
+    @ObservedObject private var readout = RecorderController.shared.readout
+    @ObservedObject private var overlays = RecorderController.shared.overlays
+    @Default(.recorderPointerRing) private var ring
+
+    private var isPaused: Bool { recorder.phase == .paused }
+    private var source: RecordingSource { recorder.target.source }
+
+    var body: some View {
+        HStack(spacing: RecorderView.spacing) {
+            timeCard
+            VStack(spacing: RecorderView.spacing) {
+                SoundCard(symbol: "speaker.wave.2.fill", title: "Mac's sound", hue: .cpu, values: readout.system, state: systemState)
+                SoundCard(symbol: recorder.microphoneName == nil || recorder.microphoneMuted ? "mic.slash.fill" : "mic.fill", title: "Microphone",
+                          hue: .memory, values: readout.microphone, state: microphoneState,
+                          action: recorder.microphoneName == nil ? nil : (recorder.microphoneMuted ? "Unmute" : "Mute", { recorder.toggleMicrophoneMute() }))
+                if source.hasVideo { tools.frame(height: 40) }
+            }
+        }
+    }
+
+    private var systemState: SoundCard.State {
+        if source.hasVideo, !Defaults[.recorderSystemAudio], source != .device { return .off("Not recorded") }
+        return .on(nil)
+    }
+
+    private var microphoneState: SoundCard.State {
+        guard let name = recorder.microphoneName else { return .off("Off, not recorded") }
+        return recorder.microphoneMuted ? .off("Muted") : .on(name)
+    }
+
+    private var timeCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 5) {
+                Chip(symbol: source.symbol, color: source.hue.color)
+                Text(source.title).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+                if let subject = recorder.subject {
+                    Text(verbatim: "· \(subject)").font(.system(size: 10)).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+            }
+            Spacer(minLength: 0)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(RecorderMath.clock(readout.elapsed))
+                    .font(.notchNumber(size: 40, weight: .semibold))
+                    .foregroundStyle(isPaused ? .secondary : .primary)
+                Text(verbatim: ByteCountFormatter.string(fromByteCount: readout.bytes, countStyle: .file))
+                    .font(.notchNumber(size: 11, weight: .medium)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            if recorder.phase == .saving {
+                ProgressView(value: recorder.progress).progressViewStyle(.linear).frame(height: ToolbarMetrics.height)
+            } else {
+                HStack(spacing: 8) {
+                    ControlButton(symbol: "stop.fill", title: "Stop", tint: SystemHue.alert.color, prominent: true) { recorder.stop() }
+                    ControlButton(symbol: isPaused ? "play.fill" : "pause.fill", title: isPaused ? "Resume" : "Pause", tint: .white, prominent: false) { recorder.togglePause() }
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .notchCard()
+    }
+
+    private var tools: some View {
+        HStack(spacing: 0) {
+            tool("camera.viewfinder", "Save this frame", false) { recorder.saveFrame() }
+            if source.showsOverlays || recorder.target.isSeveralWindows {
+                tool("cursorarrow.rays", "Ring round the pointer", ring) { ring.toggle() }
+                tool("plus.magnifyingglass", "Magnifier", overlays.magnifies) { overlays.toggleMagnifier() }
+                CameraMenu(showsTitle: false).help(Text("Camera"))
+            }
+            if source == .device, let session = recorder.devicePreview {
+                tool("iphone", "Preview", overlays.showsDevice) { overlays.showsDevice ? overlays.hideDevice() : overlays.showDevice(session) }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .notchCard()
+    }
+
+    private func tool(_ symbol: String, _ help: LocalizedStringKey, _ isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(isOn ? Color.onAccent : .white.opacity(0.75))
+                .frame(width: 34, height: 22).background { if isOn { AccentFill(shape: Capsule()) } }
+                .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(Text(help))
+    }
+}
+
+/// Large enough to hit without looking: half a card wide, and the whole of it answers.
+private struct ControlButton: View {
+    let symbol: String
+    let title: LocalizedStringKey
+    let tint: Color
+    let prominent: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(tint)
+                Text(title).font(.system(size: 12, weight: .semibold))
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 32)
+            .background(Capsule().fill(prominent ? tint.opacity(hovering ? 0.34 : 0.24) : Color.white.opacity(hovering ? 0.16 : 0.10)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}
+
+/// One of the two sounds: its last few seconds, or, in words, that it is not being recorded.
+private struct SoundCard: View {
+    enum State { case on(String?), off(LocalizedStringKey) }
+    let symbol: String
+    let title: LocalizedStringKey
+    let hue: SystemHue
+    let values: [Double]
+    let state: State
+    var action: (LocalizedStringKey, () -> Void)?
+
+    private var isOn: Bool { if case .on = state { true } else { false } }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Chip(symbol: symbol, color: isOn ? hue.color : .white.opacity(0.4), size: 22)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+                switch state {
+                case .on(let name): if let name { Text(verbatim: name).font(.system(size: 9.5)).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle) }
+                case .off(let text): Text(text).font(.system(size: 9.5)).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .frame(width: 96, alignment: .leading)
+            if isOn { Bars(values: values, color: hue.color) } else { Spacer(minLength: 0) }
+            if let action {
+                Button(action: action.1) { Text(action.0).font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.9)).padding(.horizontal, 9).frame(height: 22)
+                    .background(Capsule().fill(Color.white.opacity(0.12))).contentShape(Capsule()) }.buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .notchCard()
+    }
+
+    /// Loudness, newest at the right, mirrored about the middle.
+    private struct Bars: View {
+        let values: [Double]
+        let color: Color
+
+        var body: some View {
+            Canvas { context, size in
+                let count = RecorderReadout.historyLength
+                let step = size.width / CGFloat(count)
+                for (index, value) in values.enumerated() {
+                    let height = max(size.height * value, 1.5)
+                    let x = size.width - CGFloat(values.count - index) * step
+                    context.fill(Path(roundedRect: CGRect(x: x, y: (size.height - height) / 2, width: max(step - 1, 1), height: height), cornerRadius: 1), with: .color(color))
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+        }
+    }
+}

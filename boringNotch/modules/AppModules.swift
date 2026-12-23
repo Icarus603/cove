@@ -28,6 +28,7 @@ enum AppModules {
         registry.register(PhotosModule())
         registry.register(MarketsModule())
         registry.register(SystemModule())
+        registry.register(RecorderModule())
         return registry
     }()
 

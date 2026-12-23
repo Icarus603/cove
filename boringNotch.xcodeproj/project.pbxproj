@@ -123,6 +123,7 @@
 		B186543C2C6F49AE000B926A /* ShortcutConstants.swift in Sources */ = {isa = PBXBuildFile; fileRef = B186543B2C6F49AE000B926A /* ShortcutConstants.swift */; };
 		B19016222CC15B3D00E3F12E /* Defaults in Frameworks */ = {isa = PBXBuildFile; productRef = B19016212CC15B3D00E3F12E /* Defaults */; };
 		A1B2C3D4E5F60718293A4B01 /* NotchKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F60718293A4B03 /* NotchKit */; };
+		A1B2C3D4E5F60718293A4C01 /* LAME in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F60718293A4C03 /* LAME */; };
 		B19016242CC15B5000E3F12E /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19016232CC15B4D00E3F12E /* Constants.swift */; };
 		B1A78C822C8BA08100BD51B0 /* FullscreenMediaDetection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1A78C812C8BA08100BD51B0 /* FullscreenMediaDetection.swift */; };
 		B1B112912C6A572100093D8F /* EditPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B112902C6A572100093D8F /* EditPanelView.swift */; };
@@ -338,6 +339,7 @@
 				B18654392C6F4990000B926A /* KeyboardShortcuts in Frameworks */,
 				B19016222CC15B3D00E3F12E /* Defaults in Frameworks */,
 				A1B2C3D4E5F60718293A4B01 /* NotchKit in Frameworks */,
+				A1B2C3D4E5F60718293A4C01 /* LAME in Frameworks */,
 				111BE95D2ECD71E10079DD4E /* AsyncXPCConnection in Frameworks */,
 				B1628B922CC260C0003D8DF3 /* SwiftUIIntrospect in Frameworks */,
 			);
@@ -785,6 +787,7 @@
 				B18654382C6F4990000B926A /* KeyboardShortcuts */,
 				B19016212CC15B3D00E3F12E /* Defaults */,
 				A1B2C3D4E5F60718293A4B03 /* NotchKit */,
+				A1B2C3D4E5F60718293A4C03 /* LAME */,
 				B1628B912CC260C0003D8DF3 /* SwiftUIIntrospect */,
 				1194E8842EA57D23009C82D6 /* SkyLightWindow */,
 				111BE95C2ECD71E10079DD4E /* AsyncXPCConnection */,
@@ -847,6 +850,7 @@
 				B18654372C6F4990000B926A /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */,
 				B19016202CC15B3D00E3F12E /* XCRemoteSwiftPackageReference "Defaults" */,
 				A1B2C3D4E5F60718293A4B02 /* XCLocalSwiftPackageReference "Packages/NotchKit" */,
+				A1B2C3D4E5F60718293A4C02 /* XCLocalSwiftPackageReference "Packages/LAME" */,
 				B1628B902CC260C0003D8DF3 /* XCRemoteSwiftPackageReference "swiftui-introspect" */,
 				1194E8832EA57D23009C82D6 /* XCRemoteSwiftPackageReference "SkyLightWindow" */,
 				111BE95B2ECD71E10079DD4E /* XCRemoteSwiftPackageReference "AsyncXPCConnection" */,
@@ -1339,6 +1343,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/NotchKit;
 		};
+		A1B2C3D4E5F60718293A4C02 /* XCLocalSwiftPackageReference "Packages/LAME" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/LAME;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -1455,6 +1463,10 @@
 		A1B2C3D4E5F60718293A4B03 /* NotchKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = NotchKit;
+		};
+		A1B2C3D4E5F60718293A4C03 /* LAME */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LAME;
 		};
 		B19016212CC15B3D00E3F12E /* Defaults */ = {
 			isa = XCSwiftPackageProductDependency;

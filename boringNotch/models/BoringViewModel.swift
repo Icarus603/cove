@@ -197,7 +197,12 @@ class BoringViewModel: NSObject, ObservableObject {
             coordinator.currentView = .home
         }
         // A screenshot just landed on the shelf: opening the notch means "take it", so go to the Shelf first, from any page.
-        if notchState == .closed,
+        // While recording, the notch is opened to see to the recording; a page set since the last closing (a drag) still comes first.
+        if notchState == .closed, RecorderController.shared.isRunning, lastClosedAt == nil || pageIsLeftOver,
+           !AppModules.registry.disabledIDs.contains(RecorderModule.moduleID)
+        {
+            coordinator.currentView = NotchViews(id: RecorderModule.moduleID)
+        } else if notchState == .closed,
            !AppModules.registry.disabledIDs.contains(NotchViews.shelf.id),
            ScreenshotShelfWatcher.shared.consumeFreshScreenshot()
         {

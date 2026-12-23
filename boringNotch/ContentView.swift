@@ -52,6 +52,12 @@ struct ContentView: View {
     }
 
     @ObservedObject private var playerMini = PlayerMiniState.shared
+    @ObservedObject private var recorder = RecorderController.shared
+
+    /// While something is being recorded the closed notch shows that before anything else, in full screen too.
+    private var recorderBarShown: Bool {
+        vm.notchState == .closed && (recorder.isRunning || recorder.phase == .saving)
+    }
 
     /// The Player's mini bar shows while something plays.
     private var playerBarShown: Bool {
@@ -65,6 +71,8 @@ struct ContentView: View {
             && vm.notchState == .closed && Defaults[.showPowerStatusNotifications]
         {
             chinWidth = 640
+        } else if recorderBarShown {
+            chinWidth += 2 * RecorderMiniBar.wing
         } else if playerBarShown {
             chinWidth += (2 * max(0, vm.effectiveClosedNotchHeight - 12) + 20)
         } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music)
@@ -275,6 +283,8 @@ struct ContentView: View {
                       } else if coordinator.sneakPeek.show && Defaults[.inlineHUD] && (coordinator.sneakPeek.type != .music) && (coordinator.sneakPeek.type != .battery) && vm.notchState == .closed {
                           InlineHUD(type: $coordinator.sneakPeek.type, value: $coordinator.sneakPeek.value, icon: $coordinator.sneakPeek.icon, hoverAnimation: $isHovering)
                               .transition(.opacity)
+                      } else if recorderBarShown {
+                          RecorderMiniBar(notchWidth: vm.closedNotchSize.width, notchHeight: vm.effectiveClosedNotchHeight)
                       } else if playerBarShown {
                           PlayerMiniBar(notchWidth: vm.closedNotchSize.width, notchHeight: vm.effectiveClosedNotchHeight)
                       } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music) && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle) && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed {

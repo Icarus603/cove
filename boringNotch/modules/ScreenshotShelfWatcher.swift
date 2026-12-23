@@ -169,6 +169,15 @@ final class ScreenshotShelfWatcher {
         if unsettled { scheduleScan() }
     }
 
+    /// Shelves a finished recording. One in Cove's own folder is a temporary item like a screenshot; one in a folder the user chose
+    /// stays there when its item is removed.
+    func shelve(_ url: URL) {
+        guard let bookmark = try? Bookmark(url: url) else { return }
+        let before = ShelfStateViewModel.shared.items.count
+        ShelfStateViewModel.shared.add([ShelfItem(kind: .file(bookmark: bookmark.data), isTemporary: ScreenshotLocation.isManaged(url))], screenshots: true)
+        if ShelfStateViewModel.shared.items.count > before { lastShelved = Date() }
+    }
+
     /// Deletes a file that has left the shelf once its time is up, unless it has been put back meanwhile.
     func delete(_ url: URL, after delay: TimeInterval) {
         Task { @MainActor in

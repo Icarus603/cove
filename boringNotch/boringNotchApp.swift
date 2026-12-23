@@ -48,6 +48,7 @@ struct DynamicNotchApp: App {
                 }
             }
             .keyboardShortcut(KeyEquivalent(","), modifiers: .command)
+            RecorderMenu()
             CheckForUpdatesView(updater: updaterController.updater)
             Divider()
             Button("Restart Cove") {
@@ -135,6 +136,23 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         vm.notchState == .open || viewModels.values.contains { $0.notchState == .open }
     }
 
+    /// A running recording is ended and saved before Cove goes: this quit is called off and asked for again once the file is on the
+    /// shelf. A log-out must not be called off, so there only the
+    /// working file is closed; the next launch puts it on the shelf.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let recorder = RecorderController.shared
+        guard recorder.isActive else { return .terminateNow }
+        if NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason)) != nil {
+            recorder.closeFileNow()
+            return .terminateNow
+        }
+        Task { @MainActor in
+            await recorder.finishBeforeQuitting()
+            sender.terminate(nil)
+        }
+        return .terminateCancel
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         ScreenshotShelfWatcher.shared.restoreSystemSettings()
         NotificationCenter.default.removeObserver(self)
@@ -174,12 +192,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        if RecorderDebug.runIfRequested() { return }
+        #endif
         AppDelegate.current = self
         AccentSelection.install()
         NotchScrollElasticity.install()
         AppModules.bootstrap()
         DispatchQueue.global(qos: .utility).async { RemovedAgentsCleanup.runIfNeeded() }
         ScreenshotShelfWatcher.shared.apply()
+        RecorderModule.launch()
         installNotchKeyMonitor()
         installOutsideClickMonitor()
         #if DEBUG

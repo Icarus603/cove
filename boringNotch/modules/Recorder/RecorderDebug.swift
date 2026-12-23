@@ -1,0 +1,137 @@
+//
+//  RecorderDebug.swift
+//  boringNotch
+//
+//  Debug builds: with COVE_SHOT_RECORDER=<a sound file>,<a film> and COVE_SHOT_DIR set, draws the recorder in each of its states into
+//  PNGs, then quits. No window is ever shown and no notch is made, so it can run beside the installed Cove.
+//
+
+#if DEBUG
+import AppKit
+import Defaults
+import SwiftUI
+
+@MainActor
+enum RecorderDebug {
+    /// True when the app was only started to draw: nothing else of it may come up.
+    static func runIfRequested() -> Bool {
+        let env = ProcessInfo.processInfo.environment
+        guard let files = env["COVE_SHOT_RECORDER"], let dir = env["COVE_SHOT_DIR"] else { return false }
+        NSApp.setActivationPolicy(.prohibited)
+        Task {
+            await shots(files: files.split(separator: ",").map { URL(fileURLWithPath: String($0)) }, dir: dir)
+            UserDefaults.standard.synchronize()
+            exit(0)   // not terminate: quitting puts the system's screenshot settings back, which belong to the Cove that is running
+        }
+        return true
+    }
+
+    /// Overlays have no AppleScript command: a test switches them with the distributed notification "app.cove.recorder.debug".
+    static func listen() {
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("app.cove.recorder.debug"), object: nil, queue: .main) { note in
+            let command = note.object as? String
+            MainActor.assumeIsolated {
+                switch command {
+                case "magnifier": RecorderController.shared.overlays.toggleMagnifier()
+                case "ring": Defaults[.recorderPointerRing].toggle()
+                case "frame": RecorderController.shared.saveFrame()
+                case "open": AppModules.present(moduleID: RecorderModule.moduleID)
+                case "close": AppDelegate.current?.closeNotchEverywhere()
+                case let text? where text.hasPrefix("shot:"):
+                    if let view = AppDelegate.current?.window?.contentView { UISnapshot.snapshot(view, to: String(text.dropFirst(5)), backdrop: .darkGray) }
+                case let text? where text.hasPrefix("tap:"):
+                    // A press and a release sent to Cove's own window, at a point from its top left.
+                    let parts = text.dropFirst(4).split(separator: ",").compactMap { Double($0) }
+                    guard parts.count == 2, let window = AppDelegate.current?.window else { return }
+                    let point = NSPoint(x: parts[0], y: window.frame.height - parts[1])
+                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { window.sendEvent(event) }
+                    }
+                default: break
+                }
+            }
+        }
+    }
+
+    private static func shots(files: [URL], dir: String) async {
+        let recorder = RecorderController.shared
+        let microphone = Defaults[.recorderMicrophone], chosen = Defaults[.recorderMicrophoneID]
+        defer { Defaults[.recorderMicrophone] = microphone; Defaults[.recorderMicrophoneID] = chosen }
+        let wave: [Double] = (0..<60).map { index in
+            let x = Double(index)
+            return 0.35 + 0.3 * abs(sin(x * 0.7)) + 0.2 * sin(x * 0.23)
+        }
+        let notch = CGSize(width: 640 - 2 * 31, height: RecorderView.contentHeight)
+        func tab(_ name: String, wait: Double = 0.6) async { await draw(RecorderView().padding(12), size: CGSize(width: notch.width + 24, height: notch.height + 24), name, dir, wait: wait) }
+
+        Defaults[.recorderMicrophone] = false
+        await tab("1-ready-mic-off")
+        Defaults[.recorderMicrophone] = true
+        Defaults[.recorderMicrophoneID] = ""
+        await tab("2-ready-mic-on")
+        recorder.pose(.idle, target: .systemAudio, microphone: nil, problem: .screenPermission)
+        await tab("3-problem")
+        recorder.pose(.idle, target: .systemAudio, microphone: nil)
+        for source in [RecordingSource.window, .application, .device] {
+            RecorderView.debugChoosing = source
+            await tab("4-choose-\(source.rawValue)", wait: 2.5)
+        }
+        RecorderView.debugChoosing = nil
+        recorder.readout.fill(elapsed: 3127, bytes: 98_400_000, system: wave, microphone: wave.reversed())
+        recorder.pose(.recording, target: .systemAudio, microphone: nil)
+        await tab("5-recording-sound")
+        await bar("6-bar-mic-off", dir)
+        recorder.pose(.recording, target: .applications(["a"], 1), microphone: "MacBook Pro Microphone", subject: "Safari")
+        await tab("7-recording-film")
+        await bar("8-bar-mic-on", dir)
+        recorder.pose(.paused, target: .systemAudio, microphone: "MacBook Pro Microphone")
+        await tab("9-paused")
+        recorder.pose(.saving, target: .systemAudio, microphone: nil)
+        await tab("a-saving")
+        recorder.pose(.idle, target: .systemAudio, microphone: nil)
+        await draw(RecorderSettings().formStyle(.grouped), size: CGSize(width: 480, height: 1900), "b-settings", dir, dark: false)
+        await sidebar(dir)
+        for (index, file) in files.enumerated() {
+            await draw(RecordingPreviewPanel.debugView(await .read(file)), size: CGSize(width: 268, height: 212), "c-preview-\(index)", dir)
+            let model = RecordingEditorModel(url: file)
+            await model.load()
+            await draw(RecordingEditorView(model: model), size: index == 0 ? CGSize(width: 720, height: 300) : CGSize(width: 900, height: 660), "d-editor-\(index)", dir)
+            model.close()
+        }
+    }
+
+    /// How much taller the settings sidebar's list is than its room, in a window of the usual size.
+    private static func sidebar(_ dir: String) async {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 600), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: SettingsView().coveAccent())
+        host.sizingOptions = []
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        try? await Task.sleep(for: .seconds(1))
+        func scrolls(_ view: NSView) -> [NSScrollView] { (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrolls) }
+        let lines = scrolls(host).map { "x \($0.convert($0.bounds, to: nil).minX) visible \($0.contentView.bounds.height) insets \($0.contentInsets.top)+\($0.contentInsets.bottom) content \($0.documentView?.frame.height ?? 0)" }
+        try? lines.joined(separator: "\n").write(toFile: dir + "/sidebar.txt", atomically: true, encoding: .utf8)
+    }
+
+    private static func bar(_ name: String, _ dir: String) async {
+        let width = 190 + 2 * RecorderMiniBar.wing + 28
+        await draw(RecorderMiniBar(notchWidth: 190, notchHeight: 32).frame(width: width), size: CGSize(width: width, height: 32), name, dir)
+    }
+
+    private static func draw<V: View>(_ view: V, size: CGSize, _ name: String, _ dir: String, wait: Double = 0.6, dark: Bool = true) async {
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.backgroundColor = dark ? .black : .windowBackgroundColor
+        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height).background(dark ? Color.black : .clear).environment(\.colorScheme, dark ? .dark : .light).coveAccent())
+        host.sizingOptions = []
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        try? await Task.sleep(for: .seconds(wait))
+        UISnapshot.snapshot(host, to: "\(dir)/\(name).png", backdrop: dark ? .black : .windowBackgroundColor)
+        window.close()
+    }
+}
+#endif

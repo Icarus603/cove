@@ -36,6 +36,7 @@ struct SettingsView: View {
             ("HUD", "HUDs", "dial.medium.fill"),
             ("Battery", "Battery", "battery.100.bolt"),
             ("Shelf", "Shelf", "books.vertical"),
+            ("Recorder", "Record", "record.circle"),
             ("Player", "Player", "play.rectangle"),
             ("Photos", "Photos", "photo.on.rectangle"),
             ("Markets", "Markets", "chart.line.uptrend.xyaxis"),
@@ -130,6 +131,8 @@ struct SettingsView: View {
                     Charge()
                 case "Shelf":
                     Shelf()
+                case "Recorder":
+                    RecorderSettings()
                 case "Player":
                     PlayerSettings()
                 case "Photos":

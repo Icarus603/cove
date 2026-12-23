@@ -25,6 +25,13 @@ extension Color {
         return Color.coveAccent
     }
     
+    /// Text and symbols on a surface filled with the accent: white, or black when the user's colour is a light one.
+    static var onAccent: Color {
+        guard let rgb = NSColor.effectiveAccent.usingColorSpace(.sRGB) else { return .white }
+        let light = 0.2126 * rgb.redComponent + 0.7152 * rgb.greenComponent + 0.0722 * rgb.blueComponent
+        return light > 0.62 ? .black : .white
+    }
+
     /// Returns a darker version of the accent color suitable for backgrounds
     static var effectiveAccentBackground: Color {
         if Defaults[.useCustomAccentColor],

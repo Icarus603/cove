@@ -112,5 +112,13 @@
 	<array>
 		<dict/>
 	</array>
+	<key>NSAppleScriptEnabled</key>
+	<true/>
+	<key>OSAScriptingDefinition</key>
+	<string>Recorder.sdef</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Cove records your microphone when you switch it on for a recording.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Cove shows your camera over a recording, or records a connected iPhone or iPad, when you ask it to.</string>
 </dict>
 </plist>

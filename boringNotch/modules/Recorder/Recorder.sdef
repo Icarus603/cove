@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="Cove">
+    <suite name="Standard Suite" code="????" description="Common to all apps.">
+        <command name="quit" code="aevtquit" description="Quit Cove.">
+            <cocoa class="NSQuitCommand"/>
+            <parameter name="saving" code="savo" type="save options" optional="yes" description="Not used."><cocoa key="SaveOptions"/></parameter>
+        </command>
+        <enumeration name="save options" code="savo">
+            <enumerator name="yes" code="yes " description="Save."/>
+            <enumerator name="no" code="no  " description="Do not save."/>
+            <enumerator name="ask" code="ask " description="Ask."/>
+        </enumeration>
+        <class name="application" code="capp" description="Cove.">
+            <cocoa class="NSApplication"/>
+            <property name="name" code="pnam" type="text" access="r" description="The app's name."/>
+            <property name="frontmost" code="pisf" type="boolean" access="r" description="Whether it is the active app."><cocoa key="isActive"/></property>
+            <property name="version" code="vers" type="text" access="r" description="The app's version."/>
+            <responds-to command="quit"><cocoa method="handleQuitScriptCommand:"/></responds-to>
+        </class>
+    </suite>
+    <suite name="Cove Recorder" code="CvRc" description="Recording sound and the screen.">
+        <command name="record system audio" code="CvRcSnd " description="Record everything the Mac plays.">
+            <cocoa class="CoveRecordSystemAudio"/>
+            <parameter name="microphone" code="CvMc" type="boolean" optional="yes" description="Also record the microphone. Stays as set from then on."><cocoa key="microphone"/></parameter>
+        </command>
+        <command name="record screen" code="CvRcScr " description="Record the display the pointer is on.">
+            <cocoa class="CoveRecordScreen"/>
+        </command>
+        <command name="record area" code="CvRcAre " description="Choose an area and record it.">
+            <cocoa class="CoveRecordArea"/>
+        </command>
+        <command name="record application" code="CvRcApp " description="Record one app's windows and sound.">
+            <cocoa class="CoveRecordApplication"/>
+            <direct-parameter type="text" description="The app's name."/>
+        </command>
+        <command name="record window" code="CvRcWin " description="Record a window, or the topmost one.">
+            <cocoa class="CoveRecordWindow"/>
+            <direct-parameter type="text" optional="yes" description="The window's title."/>
+        </command>
+        <command name="pause recording" code="CvRcPau " description="Pause, or go on."><cocoa class="CovePauseRecording"/></command>
+        <command name="stop recording" code="CvRcStp " description="Stop and save."><cocoa class="CoveStopRecording"/></command>
+        <command name="recording state" code="CvRcSta " description="idle, starting, recording, paused or saving, with the seconds recorded.">
+            <cocoa class="CoveRecordingState"/>
+            <result type="text"/>
+        </command>
+    </suite>
+</dictionary>
