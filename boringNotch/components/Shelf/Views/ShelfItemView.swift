@@ -58,7 +58,22 @@ struct ShelfItemView: View {
             )
         }
         .overlay(alignment: .trailing) {
-            if isHovering && !selection.isDragging {
+            if viewModel.textCopy != .idle {
+                Group {
+                    if viewModel.textCopy == .reading {
+                        ProgressView().controlSize(.mini)
+                    } else {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .accessibilityLabel("Copied")
+                    }
+                }
+                .frame(width: 14, height: 14)
+                .padding(.trailing, 7)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            } else if isHovering && !selection.isDragging {
                 Button {
                     ShelfStateViewModel.shared.remove(item)
                 } label: {
@@ -73,6 +88,7 @@ struct ShelfItemView: View {
                 .transition(.opacity)
             }
         }
+        .animation(.easeInOut(duration: 0.12), value: viewModel.textCopy)
         .onHover { hovering in
             withAnimation(.easeInOut(duration: 0.12)) {
                 isHovering = hovering

@@ -19,6 +19,9 @@ final class ShelfItemViewModel: ObservableObject {
     @Published var isDropTargeted: Bool = false
     @Published var isRenaming: Bool = false
     @Published var draftTitle: String = ""
+    /// Shown at the end of the row while Copy Text works, and for a moment once the text is on the clipboard.
+    enum TextCopy { case idle, reading, copied }
+    @Published private(set) var textCopy: TextCopy = .idle
     private var sharingLifecycle: SharingLifecycleDelegate?
     private var quickShareLifecycle: SharingLifecycleDelegate?
     private var sharingAccessingURLs: [URL] = []
@@ -362,6 +365,9 @@ final class ShelfItemViewModel: ObservableObject {
             copyPathItem.keyEquivalentModifierMask = [.option]
             menu.addItem(copyPathItem)
         }
+        if selectedFileURLs.contains(where: TextRecognizer.canRead) {
+            menu.addItem(Self.menuItem(String(localized: "Copy Text"), id: "Copy Text"))
+        }
 
         menu.addItem(NSMenuItem.separator())
         menu.addItem(Self.menuItem(String(localized: "Remove"), id: "Remove"))
@@ -509,6 +515,7 @@ final class ShelfItemViewModel: ObservableObject {
                 if !paths.isEmpty {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(paths.joined(separator: "\n"), forType: .string)
+                    AppDelegate.current?.resignAllNotchKeyInputs()   // so ⌘V lands in the app the user came from
                 }
 
             case "Copy":
@@ -542,12 +549,16 @@ final class ShelfItemViewModel: ObservableObject {
                             pb.setString(strings.joined(separator: "\n"), forType: .string)
                         }
                     }
+                    AppDelegate.current?.resignAllNotchKeyInputs()
                 }
 
             case "Remove":
                 let selected = ShelfSelectionModel.shared.selectedItems(in: ShelfStateViewModel.shared.items)
                 for it in selected { ShelfActionService.remove(it) }
                 
+            case "Copy Text":
+                handleCopyText()
+
             case "Remove Background":
                 handleRemoveBackground()
                 
@@ -825,6 +836,43 @@ final class ShelfItemViewModel: ObservableObject {
             }
         }
         
+        /// Reads the selected pictures and PDFs in the shelf's order and puts their text on the clipboard.
+        @MainActor
+        private func handleCopyText() {
+            guard viewModel.textCopy != .reading else { return }
+            let selected = ShelfSelectionModel.shared.selectedItems(in: ShelfStateViewModel.shared.items)
+            let urls = selected.compactMap { $0.fileURL }.filter(TextRecognizer.canRead)
+            guard !urls.isEmpty else { return }
+            let viewModel = viewModel
+            viewModel.textCopy = .reading
+
+            Task {
+                do {
+                    let texts = try await urls.accessSecurityScopedResources { urls in
+                        try await Task.detached(priority: .userInitiated) { try urls.map(TextRecognizer.text(of:)) }.value
+                    }
+                    let text = texts.filter { !$0.isEmpty }.joined(separator: "\n\n")
+                    guard !text.isEmpty else {
+                        viewModel.textCopy = .idle
+                        showErrorAlert(title: String(localized: "No Text Found"), message: "")
+                        return
+                    }
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                    viewModel.textCopy = .copied
+                    // The keyboard goes back at once, so ⌘V lands in the app the text is meant for; the notch follows once the tick is seen.
+                    AppDelegate.current?.resignAllNotchKeyInputs()
+                    try? await Task.sleep(for: .seconds(0.7))
+                    AppDelegate.current?.closeNotchEverywhere()
+                    viewModel.textCopy = .idle
+                } catch {
+                    viewModel.textCopy = .idle
+                    Log.error("Failed to copy text: \(error.localizedDescription)")
+                    showErrorAlert(title: String(localized: "The Text Could Not Be Read"), message: error.localizedDescription)
+                }
+            }
+        }
+
         @MainActor
         private func handleCreatePDF() {
             let selected = ShelfSelectionModel.shared.selectedItems(in: ShelfStateViewModel.shared.items)
