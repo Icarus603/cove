@@ -67,6 +67,10 @@ final class RecorderController: ObservableObject {
     @Published private(set) var microphoneMuted = false
     /// The programme or window being recorded, when it has a name.
     @Published private(set) var subject: String?
+    /// What became of the frame just asked for, for as long as the button shows it.
+    @Published private(set) var savedFrame: SavedFrame?
+
+    enum SavedFrame { case shelved, failed }
 
     let readout = RecorderReadout()
     let overlays = RecorderOverlays()
@@ -78,6 +82,7 @@ final class RecorderController: ObservableObject {
     private var activity: NSObjectProtocol?
     private var saving: Task<Void, Never>?
     private var ticks = 0
+    private var frameNotice: Task<Void, Never>?
 
     /// Something is being recorded or saved: Cove must not be updated or quit under it.
     var isActive: Bool { phase != .idle }
@@ -213,12 +218,22 @@ final class RecorderController: ObservableObject {
 
     /// The picture as it is now goes to the shelf as a PNG.
     func saveFrame() {
-        guard isRunning, hasVideo, let frame = engine?.currentFrame() else { return }
+        guard isRunning, hasVideo else { return }
+        guard let frame = engine?.currentFrame() else { return report(.failed) }
         let name = String(localized: "Frame at \(RecorderMath.timestamp(Date()))")
         nonisolated(unsafe) let buffer = frame
         Task.detached(priority: .userInitiated) {
-            guard let url = RecordingStore.savePNG(buffer, name: name) else { return }
-            await MainActor.run { _ = RecordingStore.deliver(url) }
+            let url = RecordingStore.savePNG(buffer, name: name)
+            await MainActor.run { self.report(url.flatMap(RecordingStore.deliver) == nil ? .failed : .shelved) }
+        }
+    }
+
+    private func report(_ result: SavedFrame) {
+        frameNotice?.cancel()
+        savedFrame = result
+        frameNotice = Task {
+            try? await Task.sleep(for: .seconds(1.8))
+            if !Task.isCancelled { savedFrame = nil }
         }
     }
 
@@ -309,8 +324,8 @@ final class RecorderController: ObservableObject {
 
     #if DEBUG
     /// For the snapshots: any state, with nothing being recorded.
-    func pose(_ phase: Phase, target: CaptureTarget, microphone: String?, problem: Problem? = nil, subject: String? = nil) {
-        (self.phase, self.target, microphoneName, self.problem, self.subject) = (phase, target, microphone, problem, subject)
+    func pose(_ phase: Phase, target: CaptureTarget, microphone: String?, problem: Problem? = nil, subject: String? = nil, savedFrame: SavedFrame? = nil) {
+        (self.phase, self.target, microphoneName, self.problem, self.subject, self.savedFrame) = (phase, target, microphone, problem, subject, savedFrame)
     }
     #endif
 }

@@ -118,7 +118,7 @@ extension RecordingSource {
         case .systemAudio: return "waveform"
         case .screen: return "display"
         case .area: return "rectangle.dashed"
-        case .application: return "app.dashed"
+        case .application: return "app.badge"
         case .window: return "macwindow"
         case .device: return "iphone"
         }

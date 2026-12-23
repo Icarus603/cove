@@ -85,6 +85,10 @@ enum RecorderDebug {
         recorder.pose(.recording, target: .applications(["a"], 1), microphone: "MacBook Pro Microphone", subject: "Safari")
         await tab("7-recording-film")
         await bar("8-bar-mic-on", dir)
+        for (name, result) in [("shelved", RecorderController.SavedFrame.shelved), ("failed", .failed)] {
+            recorder.pose(.recording, target: .display(1), microphone: "MacBook Pro的麥克風", savedFrame: result)
+            await tab("7-frame-\(name)")
+        }
         recorder.pose(.paused, target: .systemAudio, microphone: "MacBook Pro Microphone")
         await tab("9-paused")
         recorder.pose(.saving, target: .systemAudio, microphone: nil)

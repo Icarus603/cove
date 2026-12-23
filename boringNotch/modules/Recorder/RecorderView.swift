@@ -99,9 +99,12 @@ struct RecorderView: View {
         }
     }
 
+    /// The formats this recording uses; both, while it is still open what will be recorded.
     private var formatSummary: String {
-        let audio = Defaults[.recorderAudioFormat]
+        let source = recorder.isActive ? recorder.target.source : choosing
+        let audio = source?.hasVideo == true ? Defaults[.recorderAudioFormat].inVideo : Defaults[.recorderAudioFormat]
         let sound = audio.isLossless ? audio.rawValue.uppercased() : "\(audio.rawValue.uppercased()) \(Defaults[.recorderAudioBitRate])"
+        if source?.hasVideo == false { return sound }
         return "\(sound) · \(Defaults[.recorderVideoCodec] == .hevc ? "H.265" : "H.264") \(Defaults[.recorderFrameRate]) fps"
     }
 
@@ -154,7 +157,10 @@ private struct Chip: View {
 /// The accent as a surface, with a hairline that sets it off from the notch however dark the user's colour is.
 private struct AccentFill<S: InsettableShape>: View {
     let shape: S
-    var body: some View { shape.fill(Color.effectiveAccent).overlay(shape.strokeBorder(Color.white.opacity(0.35), lineWidth: 0.75)) }
+    /// Two fills, not a stroke: a stroked capsule grows a tick at each end.
+    var body: some View {
+        shape.fill(Color.effectiveAccent).overlay(shape.fill(Color.white.opacity(0.35))).overlay(shape.inset(by: 0.75).fill(Color.effectiveAccent))
+    }
 }
 
 private struct SourceCard: View {
@@ -273,19 +279,21 @@ private struct OptionsCard: View {
 
 private struct OptionLabel: View {
     let symbol: String
-    let title: LocalizedStringKey?
+    let title: LocalizedStringKey
     let isOn: Bool
+    /// Something to press rather than a switch: never dimmed as if it were off.
+    var isAction = false
 
     var body: some View {
         VStack(spacing: 4) {
             Image(systemName: symbol)
                 .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(isOn ? Color.onAccent : Color.white.opacity(0.4))
+                .foregroundStyle(isOn ? Color.onAccent : Color.white.opacity(isAction ? 0.85 : 0.4))
                 .frame(width: 34, height: 21)
                 .background { if isOn { AccentFill(shape: Capsule()) } }
-            if let title { Text(title) }
+            Text(title)
         }
-        .modifier(OptionTitle(isOn: isOn))
+        .modifier(OptionTitle(isOn: isOn || isAction))
     }
 }
 
@@ -312,7 +320,6 @@ private struct OptionButton: View {
 
 /// Your camera, or a connected iPhone's screen, in a window over what is being filmed.
 private struct CameraMenu: View {
-    var showsTitle = true
     @ObservedObject private var overlays = RecorderController.shared.overlays
 
     var body: some View {
@@ -333,7 +340,7 @@ private struct CameraMenu: View {
                     }
                 }
             }
-        } label: { OptionLabel(symbol: "web.camera.fill", title: showsTitle ? "Camera" : nil, isOn: overlays.cameraID != nil || overlays.showsDevice) }
+        } label: { OptionLabel(symbol: "web.camera.fill", title: "Camera", isOn: overlays.cameraID != nil || overlays.showsDevice) }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
     }
 }
@@ -395,7 +402,6 @@ private struct ChoicePane: View {
                 if let target = choices.target { RecorderController.shared.start(target, subject: choices.subject) }
             }
             .disabled(choices.selected.isEmpty)
-            .opacity(choices.selected.isEmpty ? 0.4 : 1)
         }
     }
 }
@@ -458,11 +464,11 @@ private struct RecordingPane: View {
         HStack(spacing: RecorderView.spacing) {
             timeCard
             VStack(spacing: RecorderView.spacing) {
-                SoundCard(symbol: "speaker.wave.2.fill", title: "Mac's sound", hue: .cpu, values: readout.system, state: systemState)
+                SoundCard(symbol: "speaker.wave.2.fill", title: "Mac's sound", hue: .cpu, values: readout.system, isLive: recorder.phase == .recording, state: systemState)
                 SoundCard(symbol: recorder.microphoneName == nil || recorder.microphoneMuted ? "mic.slash.fill" : "mic.fill", title: "Microphone",
-                          hue: .memory, values: readout.microphone, state: microphoneState,
+                          hue: .memory, values: readout.microphone, isLive: recorder.phase == .recording, state: microphoneState,
                           action: recorder.microphoneName == nil ? nil : (recorder.microphoneMuted ? "Unmute" : "Mute", { recorder.toggleMicrophoneMute() }))
-                if source.hasVideo { tools.frame(height: 40) }
+                if source.hasVideo { tools.frame(height: 48) }
             }
         }
     }
@@ -512,28 +518,34 @@ private struct RecordingPane: View {
 
     private var tools: some View {
         HStack(spacing: 0) {
-            tool("camera.viewfinder", "Save this frame", false) { recorder.saveFrame() }
+            frameButton
             if source.showsOverlays || recorder.target.isSeveralWindows {
-                tool("cursorarrow.rays", "Ring round the pointer", ring) { ring.toggle() }
-                tool("plus.magnifyingglass", "Magnifier", overlays.magnifies) { overlays.toggleMagnifier() }
-                CameraMenu(showsTitle: false).help(Text("Camera"))
+                OptionButton(symbol: "cursorarrow.rays", title: "Ring", isOn: ring) { ring.toggle() }
+                    .help(Text("Ring round the pointer"))
+                OptionButton(symbol: "plus.magnifyingglass", title: "Magnifier", isOn: overlays.magnifies) { overlays.toggleMagnifier() }
+                CameraMenu()
             }
             if source == .device, let session = recorder.devicePreview {
-                tool("iphone", "Preview", overlays.showsDevice) { overlays.showsDevice ? overlays.hideDevice() : overlays.showDevice(session) }
+                OptionButton(symbol: "iphone", title: "Preview", isOn: overlays.showsDevice) { overlays.showsDevice ? overlays.hideDevice() : overlays.showDevice(session) }
             }
         }
+        .padding(.horizontal, 6)
         .frame(maxWidth: .infinity)
         .notchCard()
     }
 
-    private func tool(_ symbol: String, _ help: LocalizedStringKey, _ isOn: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(isOn ? Color.onAccent : .white.opacity(0.75))
-                .frame(width: 34, height: 22).background { if isOn { AccentFill(shape: Capsule()) } }
-                .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+    /// Says for a moment where the frame went, or that there is none.
+    private var frameButton: some View {
+        Button { recorder.saveFrame() } label: {
+            switch recorder.savedFrame {
+            case nil: OptionLabel(symbol: "camera.viewfinder", title: "Save frame", isOn: false, isAction: true)
+            case .shelved: OptionLabel(symbol: "checkmark", title: "On the shelf", isOn: true)
+            case .failed: OptionLabel(symbol: "exclamationmark.triangle.fill", title: "Not saved", isOn: false, isAction: true)
+            }
         }
         .buttonStyle(.plain)
-        .help(Text(help))
+        .help(Text("Save this frame"))
+        .animation(.easeOut(duration: 0.15), value: recorder.savedFrame)
     }
 }
 
@@ -569,6 +581,8 @@ private struct SoundCard: View {
     let title: LocalizedStringKey
     let hue: SystemHue
     let values: [Double]
+    /// Paused or saving, the last seconds stay but fade: nothing is being heard.
+    let isLive: Bool
     let state: State
     var action: (LocalizedStringKey, () -> Void)?
 
@@ -580,12 +594,12 @@ private struct SoundCard: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
                 switch state {
-                case .on(let name): if let name { Text(verbatim: name).font(.system(size: 9.5)).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle) }
+                case .on(let name): if let name { Text(verbatim: name).font(.system(size: 9.5)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(Text(verbatim: name)) }
                 case .off(let text): Text(text).font(.system(size: 9.5)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            .frame(width: 96, alignment: .leading)
-            if isOn { Bars(values: values, color: hue.color) } else { Spacer(minLength: 0) }
+            .frame(width: 126, alignment: .leading)
+            if isOn { Bars(values: values, color: hue.color).opacity(isLive ? 1 : 0.35) } else { Spacer(minLength: 0) }
             if let action {
                 Button(action: action.1) { Text(action.0).font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.9)).padding(.horizontal, 9).frame(height: 22)
                     .background(Capsule().fill(Color.white.opacity(0.12))).contentShape(Capsule()) }.buttonStyle(.plain)
@@ -596,19 +610,19 @@ private struct SoundCard: View {
         .notchCard()
     }
 
-    /// Loudness, newest at the right, mirrored about the middle.
+    /// Loudness, newest at the right, mirrored about the middle: as many of the last seconds as there is room for.
     private struct Bars: View {
         let values: [Double]
         let color: Color
 
         var body: some View {
             Canvas { context, size in
-                let count = RecorderReadout.historyLength
-                let step = size.width / CGFloat(count)
+                let step: CGFloat = 2.5
+                let values = values.suffix(Int(size.width / step))
                 for (index, value) in values.enumerated() {
                     let height = max(size.height * value, 1.5)
                     let x = size.width - CGFloat(values.count - index) * step
-                    context.fill(Path(roundedRect: CGRect(x: x, y: (size.height - height) / 2, width: max(step - 1, 1), height: height), cornerRadius: 1), with: .color(color))
+                    context.fill(Path(roundedRect: CGRect(x: x, y: (size.height - height) / 2, width: step - 1, height: height), cornerRadius: 1), with: .color(color))
                 }
             }
             .frame(maxWidth: .infinity)

@@ -47,6 +47,9 @@ struct ToolbarPillLabel: View {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var scheme
 
+    /// The main button is only filled while it can be pressed; until then it is a quiet pill whose words can still be read (a plain button fades what is disabled by half on top of this).
+    private var isFilled: Bool { prominent && isEnabled }
+
     var body: some View {
         HStack(spacing: 5) {
             if let symbol { Image(systemName: symbol).font(.system(size: 12, weight: .medium)) }
@@ -55,8 +58,8 @@ struct ToolbarPillLabel: View {
         }
         .padding(.horizontal, 11)
         .frame(height: ToolbarMetrics.height)
-        .background(Capsule().fill(prominent ? (scheme == .dark ? Color.white.opacity(0.92) : Color.black.opacity(0.88)) : Color.primary.opacity(0.08)))
-        .foregroundStyle(prominent ? (scheme == .dark ? Color.black : Color.white) : Color.primary.opacity(isEnabled ? 0.85 : 0.3))
+        .background(Capsule().fill(isFilled ? (scheme == .dark ? Color.white.opacity(0.92) : Color.black.opacity(0.88)) : Color.primary.opacity(prominent ? 0.24 : 0.08)))
+        .foregroundStyle(isFilled ? (scheme == .dark ? Color.black : Color.white) : Color.primary.opacity(isEnabled ? 0.85 : (prominent ? 1 : 0.3)))
         .contentShape(Capsule())
     }
 }

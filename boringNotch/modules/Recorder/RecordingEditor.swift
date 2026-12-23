@@ -254,7 +254,7 @@ struct RecordingEditorView: View {
             if let error = model.error { Text(verbatim: error).font(.system(size: 11)).foregroundStyle(SystemHue.alert.color).lineLimit(1) }
             if model.isSaving { ProgressView(value: model.progress).frame(width: 90) }
             ToolbarPillButton(title: "Save as New", prominent: true) { model.save() }
-                .disabled(!model.canSave).opacity(model.canSave ? 1 : 0.4)
+                .disabled(!model.canSave)
                 .keyboardShortcut("s", modifiers: .command)
         }
         .frame(height: ToolbarMetrics.height)

@@ -241,7 +241,6 @@ struct PhotoViewer: View {
                 }
             }
             ToolbarPillButton(title: "Edit", symbol: "slider.horizontal.3", prominent: true) { if let id = model.viewing { model.edit(id) } }
-                .opacity(canEdit ? 1 : 0.35)
                 .disabled(!canEdit)
                 .help(Text(isGIF ? "Animated GIFs cannot be edited" : "Edit this photo (E)"))
         }
