@@ -41,6 +41,10 @@ final class PlayerEngine: ObservableObject {
 
     let player = AVPlayer()
     let library: PlayerLibrary
+    /// What `ExclusivePlayback` knows this engine by. The library's engine goes by the app's own identifier.
+    let playbackSource: String
+    /// Next and previous go here instead of through the queue (the file viewer, which steps through a folder).
+    var stepOutside: ((Int) -> Void)?
 
     @Published private(set) var current: MediaItem?
     @Published private(set) var state: PlayerState = .stopped
@@ -86,7 +90,9 @@ final class PlayerEngine: ObservableObject {
     private var libraryObserver: AnyCancellable?
     private var startWhenReady = false
     private var resumeAt: TimeInterval = 0
-    private var remoteCommandsInstalled = false
+    private static var remoteCommandsInstalled = false
+    /// The engine the media keys and the system's Now Playing belong to: the one that played last.
+    private static weak var nowPlayingOwner: PlayerEngine?
     private let log = Logger(subsystem: "app.cove.notch", category: "PlayerEngine")
 
     /// True once something has been played this session: the mini player and the controls are shown from then on.
@@ -94,8 +100,9 @@ final class PlayerEngine: ObservableObject {
     var isPlaying: Bool { state == .playing }
 
     /// `defaults` is for tests, which keep their volume, queue and modes apart from the user's.
-    init(library: PlayerLibrary, defaults: UserDefaults = .standard) {
+    init(library: PlayerLibrary, defaults: UserDefaults = .standard, playbackSource: String = ExclusivePlayback.cove) {
         self.library = library
+        self.playbackSource = playbackSource
         self.defaults = defaults
         volume = defaults.object(forKey: Keys.volume) as? Double ?? 0.8
         player.volume = Float(volume)
@@ -119,7 +126,7 @@ final class PlayerEngine: ObservableObject {
         stateLog.append(String(format: "%.2f %@ -> %@ (%@) item=%@", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000), "\(state)", "\(new)", reason, current?.title ?? "-"))
         if stateLog.count > 14 { stateLog.removeFirst(stateLog.count - 14) }
         state = new
-        ExclusivePlayback.shared.player(isPlaying: new == .playing)
+        ExclusivePlayback.shared.player(self, isPlaying: new == .playing)
     }
 
     // MARK: Starting playback
@@ -203,6 +210,7 @@ final class PlayerEngine: ObservableObject {
     // MARK: Moving
 
     func next() {
+        if let stepOutside { stepOutside(1); return }
         guard let target = queue.advance(natural: false) else { stopAtEnd(); return }
         publishQueue()
         load(target, autoplay: true, resume: false)
@@ -211,6 +219,7 @@ final class PlayerEngine: ObservableObject {
     /// Back to the start of the track if it has played for a while, otherwise to the track before it.
     func previous() {
         if time > 3 { seek(to: 0); return }
+        if let stepOutside { stepOutside(-1); return }
         guard let target = queue.goBack() else { seek(to: 0); return }
         publishQueue()
         load(target, autoplay: true, resume: false)
@@ -451,33 +460,33 @@ final class PlayerEngine: ObservableObject {
     // MARK: System Now Playing & Media Keys
 
     private func installRemoteCommandsIfNeeded() {
-        guard !remoteCommandsInstalled else { return }
-        remoteCommandsInstalled = true
+        guard !Self.remoteCommandsInstalled else { return }
+        Self.remoteCommandsInstalled = true
         let commands = MPRemoteCommandCenter.shared()
-        commands.playCommand.addTarget { [weak self] _ in
-            Task { @MainActor [weak self] in self?.resumePlayback() }
+        commands.playCommand.addTarget { _ in
+            Task { @MainActor in Self.nowPlayingOwner?.resumePlayback() }
             return .success
         }
-        commands.pauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor [weak self] in self?.pause() }
+        commands.pauseCommand.addTarget { _ in
+            Task { @MainActor in Self.nowPlayingOwner?.pause() }
             return .success
         }
-        commands.togglePlayPauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor [weak self] in self?.togglePlayPause() }
+        commands.togglePlayPauseCommand.addTarget { _ in
+            Task { @MainActor in Self.nowPlayingOwner?.togglePlayPause() }
             return .success
         }
-        commands.nextTrackCommand.addTarget { [weak self] _ in
-            Task { @MainActor [weak self] in self?.next() }
+        commands.nextTrackCommand.addTarget { _ in
+            Task { @MainActor in Self.nowPlayingOwner?.next() }
             return .success
         }
-        commands.previousTrackCommand.addTarget { [weak self] _ in
-            Task { @MainActor [weak self] in self?.previous() }
+        commands.previousTrackCommand.addTarget { _ in
+            Task { @MainActor in Self.nowPlayingOwner?.previous() }
             return .success
         }
-        commands.changePlaybackPositionCommand.addTarget { [weak self] event in
+        commands.changePlaybackPositionCommand.addTarget { event in
             guard let posEvent = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             let target = posEvent.positionTime
-            Task { @MainActor [weak self] in self?.seek(to: target) }
+            Task { @MainActor in Self.nowPlayingOwner?.seek(to: target) }
             return .success
         }
     }
@@ -494,6 +503,9 @@ final class PlayerEngine: ObservableObject {
 
     private func publishNowPlayingInfo(isPlaying: Bool) {
         guard let item = current else { return }
+        // Paused by another engine that has just started: the system's Now Playing is that one's.
+        if isPlaying || Self.nowPlayingOwner == nil { Self.nowPlayingOwner = self }
+        guard Self.nowPlayingOwner === self else { return }
         installRemoteCommandsIfNeeded()
         setRemoteCommandsEnabled(true)
         var info: [String: Any] = [
@@ -518,6 +530,14 @@ final class PlayerEngine: ObservableObject {
     }
 
     private func clearNowPlayingInfo() {
+        guard Self.nowPlayingOwner == nil || Self.nowPlayingOwner === self else { return }
+        Self.nowPlayingOwner = nil
+        // The media keys go back to the Player when it still has a track loaded.
+        let main = Self.shared
+        if main !== self, main.state == .playing || main.state == .paused {
+            main.publishNowPlayingInfo(isPlaying: main.isPlaying)
+            return
+        }
         setRemoteCommandsEnabled(false)
         let center = MPNowPlayingInfoCenter.default()
         center.nowPlayingInfo = nil

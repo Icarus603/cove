@@ -97,15 +97,23 @@ enum PhotoExporter {
 }
 
 extension PhotoEditSession {
-    /// Saves a copy next to the original (or at `destination`), puts it in the library and in every album the original is in,
-    /// and returns the new photo's id. The original file is never changed.
-    func saveCopy(to destination: URL? = nil, library: PhotoLibrary = .shared) async throws -> (id: Int64, url: URL) {
+    /// Writes the edited copy next to the original (or at `destination`) and nothing else. The original file is never changed.
+    func exportCopy(to destination: URL? = nil) async throws -> URL {
         isSaving = true
         defer { isSaving = false }
         let original = photo.url
         let target = destination ?? PhotoExporter.suggestedURL(for: original)
         let edit = params
         try await Task.detached(priority: .userInitiated) { try PhotoExporter.export(original: original, params: edit, to: target) }.value
+        return target
+    }
+
+    /// Saves a copy next to the original (or at `destination`), puts it in the library and in every album the original is in,
+    /// and returns the new photo's id. The original file is never changed.
+    func saveCopy(to destination: URL? = nil, library: PhotoLibrary = .shared) async throws -> (id: Int64, url: URL) {
+        let target = try await exportCopy(to: destination)
+        isSaving = true
+        defer { isSaving = false }
 
         await library.importURLs([target])
         guard let newID = await library.id(forPath: target.standardizedFileURL.resolvingSymlinksInPath().path) else { throw PhotoExporter.ExportError.cannotEncode }

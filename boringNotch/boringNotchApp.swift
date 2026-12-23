@@ -90,6 +90,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    /// Files opened from the Finder, the Dock or `open`.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        FileViewerController.open(urls)
+    }
+
     /// Opens the notch on every screen it is shown on, for requests that need the user (approvals).
     func openNotchEverywhere(pinned: Bool = false) {
         if onboardingActive { return }

@@ -105,6 +105,12 @@ enum UISnapshot {
                 try? p.run()
                 p.waitUntilExit()
             }
+            if let fixtures = env["COVE_SHOT_VIEWER"] {
+                await ViewerDebug.run(fixtures: URL(fileURLWithPath: fixtures), dir: dir)
+                try? "done".write(toFile: dir + "/DONE", atomically: true, encoding: .utf8)
+                NSApp.terminate(nil)
+                return
+            }
             if let screen = NSScreen.main {
                 // COVE_SHOT_BURST=<n>: n captures one second apart, to catch something changing over time.
                 let burst = Int(env["COVE_SHOT_BURST"] ?? "") ?? 1

@@ -22,7 +22,7 @@ git add -A
 if ! git diff --cached --quiet; then
   git commit -q -m "Cove $VERSION: $SUMMARY
 
-Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 fi
 
 # 2. The version number, in its own commit.
@@ -31,7 +31,7 @@ sed -i '' -E "s/CURRENT_PROJECT_VERSION = [0-9]+;/CURRENT_PROJECT_VERSION = $BUI
 git add boringNotch.xcodeproj
 git commit -q -m "Cove $VERSION
 
-Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 
 # 3. Build, sign and pack, then the update feed.
 scripts/stop-cove.sh   # the app and its children: a bare pkill of the app left its media adapter running

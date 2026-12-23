@@ -20,8 +20,8 @@ final class PhotoZoomController {
     /// Kept between launches, by file path.
     private static let fillCentersKey = "photoFillCenters"
     private static let fillCentersLimit = 5000
-    private var fillCenters: [String: Double] = (UserDefaults.standard.dictionary(forKey: PhotoZoomController.fillCentersKey) as? [String: Double]) ?? [:]
-    private var saving: DispatchWorkItem?
+    private static var fillCenters: [String: Double] = (UserDefaults.standard.dictionary(forKey: PhotoZoomController.fillCentersKey) as? [String: Double]) ?? [:]
+    private static var saving: DispatchWorkItem?
 
     /// The next picture opens with its height filling the window while this is on: switched on by filling one, off by any other zoom.
     /// Kept between launches too.
@@ -29,24 +29,24 @@ final class PhotoZoomController {
         didSet { if fillMode != oldValue { UserDefaults.standard.set(fillMode, forKey: "photoFillMode") } }
     }
 
-    fileprivate func fillCenter(for url: URL) -> CGFloat { CGFloat(fillCenters[url.path] ?? 0.5) }
+    fileprivate func fillCenter(for url: URL) -> CGFloat { CGFloat(Self.fillCenters[url.path] ?? 0.5) }
 
     fileprivate func remember(fillCenter: CGFloat, for url: URL) {
-        fillCenters[url.path] = Double(fillCenter)
-        if fillCenters.count > Self.fillCentersLimit {
-            for key in fillCenters.keys.prefix(Self.fillCentersLimit / 5) where key != url.path { fillCenters[key] = nil }
+        Self.fillCenters[url.path] = Double(fillCenter)
+        if Self.fillCenters.count > Self.fillCentersLimit {
+            for key in Self.fillCenters.keys.prefix(Self.fillCentersLimit / 5) where key != url.path { Self.fillCenters[key] = nil }
         }
-        saving?.cancel()
+        Self.saving?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.saveFillCenters() }
-        saving = work
+        Self.saving = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
     /// Also on the way out, so a position held less than half a second is not lost.
     func saveFillCenters() {
-        saving?.cancel()
-        saving = nil
-        UserDefaults.standard.set(fillCenters, forKey: Self.fillCentersKey)
+        Self.saving?.cancel()
+        Self.saving = nil
+        UserDefaults.standard.set(Self.fillCenters, forKey: Self.fillCentersKey)
     }
 
     var isZoomed: Bool { view.map { !$0.isFitted } ?? false }
@@ -70,9 +70,12 @@ struct PhotoZoomView: NSViewRepresentable {
     let pixelSize: CGSize
     let preview: CGImage
     let controller: PhotoZoomController
+    /// Off: a picture smaller than the window is shown at its own size, not blown up to fill it.
+    var enlargesSmall = true
 
     func makeNSView(context: Context) -> PhotoZoomScrollView {
         let view = PhotoZoomScrollView(url: url, pixelSize: pixelSize)
+        view.enlargesSmall = enlargesSmall
         view.setPreview(preview)
         view.controller = controller
         controller.view = view
@@ -179,6 +182,7 @@ final class PhotoZoomScrollView: NSScrollView {
     fileprivate weak var controller: PhotoZoomController?
     private let url: URL
     private let pixelSize: CGSize
+    fileprivate var enlargesSmall = true
     private let canvas: PhotoCanvas
     private let centering = CenteringClipView()
     private var preview: CGImage?
@@ -289,7 +293,8 @@ final class PhotoZoomScrollView: NSScrollView {
     var fitMagnification: CGFloat {
         let seen = usable.size
         guard pixelSize.width > 0, pixelSize.height > 0, seen.width > 0, seen.height > 0 else { return 1 }
-        return min(seen.width / pixelSize.width, seen.height / pixelSize.height)
+        let fitted = min(seen.width / pixelSize.width, seen.height / pixelSize.height)
+        return enlargesSmall ? fitted : min(fitted, 1)
     }
 
     var fillHeightMagnification: CGFloat {

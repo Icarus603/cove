@@ -18,11 +18,14 @@ struct PhotoEditorView: View {
     let onClose: () -> Void
     /// A copy was saved: its id and file name.
     let onSaved: (Int64, String) -> Void
+    /// For a photo that is not in the library: the copy is only written, and this is told where.
+    private var onExported: ((URL) -> Void)?
+    private let window: NSWindow?
 
     @State private var confirmDiscard = false
     @State private var failure: EditFailure?
     /// In full screen there are no window buttons and no title bar to stay clear of.
-    @State private var isFullScreen = PhotoWindowController.shared.window?.styleMask.contains(.fullScreen) == true
+    @State private var isFullScreen: Bool
 
     private struct EditFailure: Identifiable {
         let id = UUID()
@@ -31,13 +34,21 @@ struct PhotoEditorView: View {
     }
 
     init(photo: Photo, onClose: @escaping () -> Void, onSaved: @escaping (Int64, String) -> Void) {
-        _session = StateObject(wrappedValue: PhotoEditSession(photo: photo))
-        self.onClose = onClose; self.onSaved = onSaved
+        self.init(session: PhotoEditSession(photo: photo), window: PhotoWindowController.shared.window, onClose: onClose, onSaved: onSaved)
+    }
+
+    /// A file that is in no library, edited in the window it is open in.
+    init(file: Photo, window: NSWindow?, onClose: @escaping () -> Void, onExported: @escaping (URL) -> Void) {
+        self.init(session: PhotoEditSession(photo: file), window: window, onClose: onClose)
+        self.onExported = onExported
     }
 
     /// For tests and snapshots, which bring their own session.
-    init(session: PhotoEditSession, onClose: @escaping () -> Void = {}, onSaved: @escaping (Int64, String) -> Void = { _, _ in }) {
-        _session = StateObject(wrappedValue: session)
+    init(session: @autoclosure @escaping () -> PhotoEditSession, window: NSWindow? = nil,
+         onClose: @escaping () -> Void = {}, onSaved: @escaping (Int64, String) -> Void = { _, _ in }) {
+        _session = StateObject(wrappedValue: session())
+        self.window = window
+        _isFullScreen = State(initialValue: window?.styleMask.contains(.fullScreen) == true)
         self.onClose = onClose; self.onSaved = onSaved
     }
 
@@ -52,8 +63,8 @@ struct PhotoEditorView: View {
         .environment(\.colorScheme, .dark)
         .tint(Color.white)   // the editor is a dark surface: neutral controls, never a (possibly dark) accent colour
         .task { await session.load() }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification, object: PhotoWindowController.shared.window)) { _ in isFullScreen = true }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification, object: PhotoWindowController.shared.window)) { _ in isFullScreen = false }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification, object: window)) { _ in isFullScreen = true }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification, object: window)) { _ in isFullScreen = false }
         .confirmationDialog("Discard your changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Discard", role: .destructive) { onClose() }
             Button("Keep Editing", role: .cancel) {}
@@ -164,10 +175,15 @@ struct PhotoEditorView: View {
 
     // MARK: Saving
 
+    private func saveCopy(to destination: URL?) async throws {
+        if let onExported { return onExported(try await session.exportCopy(to: destination)) }
+        let saved = try await session.saveCopy(to: destination)
+        onSaved(saved.id, saved.url.lastPathComponent)
+    }
+
     private func save() async {
         do {
-            let saved = try await session.saveCopy()
-            onSaved(saved.id, saved.url.lastPathComponent)
+            try await saveCopy(to: nil)
         } catch let error as PhotoExporter.ExportError {
             if case .notWritable = error { failure = EditFailure(message: error.localizedDescription, canChoosePlace: true) }
             else { failure = EditFailure(message: error.localizedDescription, canChoosePlace: false) }
@@ -185,8 +201,7 @@ struct PhotoEditorView: View {
         let response = await panel.begin()
         guard response == .OK, let url = panel.url else { return }
         do {
-            let saved = try await session.saveCopy(to: url)
-            onSaved(saved.id, saved.url.lastPathComponent)
+            try await saveCopy(to: url)
         } catch {
             failure = EditFailure(message: error.localizedDescription, canChoosePlace: false)
         }

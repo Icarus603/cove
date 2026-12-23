@@ -74,6 +74,8 @@ struct GeneralSettings: View {
                 Text("System features")
             }
 
+            DefaultViewerSection()
+
             Section {
                 Picker(
                     selection: $notchHeightMode,

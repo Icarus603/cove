@@ -15,7 +15,10 @@ final class ExclusivePlayback {
     static let shared = ExclusivePlayback()
 
     private var rule = PlaybackRule()
-    private var cove: String { Bundle.main.bundleIdentifier ?? "app.cove.notch" }
+    nonisolated static let cove = Bundle.main.bundleIdentifier ?? "app.cove.notch"
+    /// Cove's own players, by the name they report under: the Player, and one for each open file viewer.
+    private var engines: [String: WeakEngine] = [:]
+    private struct WeakEngine { weak var engine: PlayerEngine? }
 
     private static let chromiumBrowsers = [
         "com.google.Chrome", "com.microsoft.edgemac", "com.brave.Browser", "company.thebrowser.Browser", "com.vivaldi.Vivaldi",
@@ -33,17 +36,20 @@ final class ExclusivePlayback {
         apply(rule.report(source, isPlaying: isPlaying), startedBy: source)
     }
 
-    func player(isPlaying: Bool) {
-        apply(rule.report(cove, isPlaying: isPlaying), startedBy: cove)
+    func player(_ engine: PlayerEngine, isPlaying: Bool) {
+        let source = engine.playbackSource
+        if isPlaying { engines = engines.filter { $0.value.engine != nil } }
+        engines[source] = WeakEngine(engine: engine)
+        apply(rule.report(source, isPlaying: isPlaying), startedBy: source)
     }
 
     private func apply(_ previous: String?, startedBy source: String) {
         guard let previous else { return }
-        if previous == cove {
-            PlayerEngine.shared.pause()
+        if let earlier = engines[previous] {
+            earlier.engine?.pause()
             return
         }
-        if source == cove { MusicManager.shared.isPlaying = false }
+        if engines[source] != nil { MusicManager.shared.isPlaying = false }
         guard let target = Self.scriptTarget(for: previous),
               target != Self.scriptTarget(for: source),   // pausing a browser's tabs would stop the newcomer too
               !NSRunningApplication.runningApplications(withBundleIdentifier: target).isEmpty else { return }

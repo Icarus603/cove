@@ -61,6 +61,24 @@ enum MediaProbe {
                                 kind: kind, thumbnail: thumbnail)
     }
 
+    /// The cover art at its own size, for a view larger than a thumbnail.
+    static func artwork(_ url: URL) async -> NSImage? {
+        let asset = AVURLAsset(url: url)
+        let metadata = ((try? await asset.load(.commonMetadata)) ?? []) + ((try? await asset.load(.metadata)) ?? [])
+        for item in AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: .commonIdentifierArtwork) {
+            if let data = try? await item.load(.dataValue), let image = NSImage(data: data) { return image }
+        }
+        return nil
+    }
+
+    /// The size a video is shown at, turned the right way up; nil without a picture.
+    static func videoSize(_ url: URL) async -> CGSize? {
+        guard let track = try? await AVURLAsset(url: url).loadTracks(withMediaType: .video).first,
+              let (size, transform) = try? await track.load(.naturalSize, .preferredTransform) else { return nil }
+        let shown = CGRect(origin: .zero, size: size).applying(transform)
+        return shown.width > 0 && shown.height > 0 ? shown.size : nil
+    }
+
     /// A frame a little way in, so it is not the black first frame.
     private static func videoFrame(_ asset: AVURLAsset, duration: TimeInterval) async -> Data? {
         let generator = AVAssetImageGenerator(asset: asset)

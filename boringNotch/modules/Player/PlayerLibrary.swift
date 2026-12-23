@@ -249,6 +249,17 @@ final class PlayerLibrary: ObservableObject {
         return item
     }
 
+    /// One file as it is, whatever its extension says; nil when the system cannot play it. For the file viewer's own library.
+    func item(for url: URL) async -> MediaItem? {
+        let file = url.standardizedFileURL.resolvingSymlinksInPath()
+        if let known = items.first(where: { $0.path == file.path }) { return known }
+        guard let probe = await MediaProbe.probe(file) else { return nil }
+        if let known = items.first(where: { $0.path == file.path }) { return known }
+        let item = makeItem(url: file, probe: probe)
+        append([item])
+        return item
+    }
+
     private func append(_ new: [MediaItem]) {
         guard !new.isEmpty else { return }
         items.append(contentsOf: new)
