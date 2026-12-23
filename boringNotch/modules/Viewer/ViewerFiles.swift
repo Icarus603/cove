@@ -21,8 +21,8 @@ enum ViewerFiles {
     static func kind(of url: URL) -> ViewerKind? {
         let ext = url.pathExtension.lowercased()
         guard !ext.isEmpty else { return nil }
-        // The system says "video" to a TypeScript source.
-        if ext == "ts" { return nil }
+        // The system says "video" to TypeScript sources.
+        if ext == "ts" || ext == "mts" { return nil }
         if images.contains(ext) { return .image }
         if videos.contains(ext) { return .video }
         if audio.contains(ext) { return .audio }
@@ -43,7 +43,7 @@ enum ViewerFiles {
 
     static let images: Set<String> = ["jpg", "jpeg", "jpe", "png", "heic", "heif", "hif", "heics", "avci", "avif", "webp", "gif", "tif", "tiff", "bmp",
                                       "dib", "ico", "icns", "jp2", "j2k", "jpx", "jxl", "psd", "svg", "exr", "hdr", "tga", "dds", "pbm", "pgm", "ppm", "dng"]
-    static let videos: Set<String> = ["mp4", "m4v", "mov", "qt", "avi", "mpg", "mpeg", "m2v", "mts", "m2ts", "3gp", "3g2", "dv"]
+    static let videos: Set<String> = ["mp4", "m4v", "mov", "qt", "avi", "mpg", "mpeg", "m2v", "m2ts", "3gp", "3g2", "dv"]
     static let audio: Set<String> = ["mp3", "m4a", "m4b", "m4r", "aac", "flac", "wav", "wave", "aif", "aiff", "aifc", "caf", "ogg", "oga", "opus", "ac3",
                                      "eac3", "amr", "au", "snd", "mp2", "w64"]
 

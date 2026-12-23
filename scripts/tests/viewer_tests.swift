@@ -9,14 +9,14 @@ func check(_ name: String, _ ok: Bool) {
 
 let folder = FileManager.default.temporaryDirectory.appendingPathComponent("viewer-tests-\(UUID().uuidString)", isDirectory: true)
 try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-for name in ["a10.PNG", "a9.jpg", "clip.mov", "song.mp3", "other.flac", "notes.txt", "main.ts", ".hidden.png", "raw.cr2", "movie.mkv"] {
+for name in ["a10.PNG", "a9.jpg", "clip.mov", "song.mp3", "other.flac", "notes.txt", "main.ts", "module.mts", ".hidden.png", "raw.cr2", "movie.mkv"] {
     try! Data().write(to: folder.appendingPathComponent(name))
 }
 func file(_ name: String) -> URL { folder.appendingPathComponent(name) }
 
 check("kinds go by extension, in any case", ViewerFiles.kind(of: file("a10.PNG")) == .image && ViewerFiles.kind(of: file("clip.mov")) == .video && ViewerFiles.kind(of: file("song.mp3")) == .audio)
 check("camera raw is a picture", ViewerFiles.kind(of: file("raw.cr2")) == .image)
-check("TypeScript is not a video", ViewerFiles.kind(of: file("main.ts")) == nil)
+check("TypeScript is not a video", ViewerFiles.kind(of: file("main.ts")) == nil && ViewerFiles.kind(of: file("module.mts")) == nil)
 check("text and extensionless files are nothing", ViewerFiles.kind(of: file("notes.txt")) == nil && ViewerFiles.kind(of: file("README")) == nil)
 let seen = ViewerFiles.neighbours(of: file("a9.jpg"), kind: .image).map(\.lastPathComponent)
 check("a picture goes on through pictures and videos in name order", seen == ["a9.jpg", "a10.PNG", "clip.mov", "raw.cr2"])

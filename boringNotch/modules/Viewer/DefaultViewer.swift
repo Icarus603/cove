@@ -6,8 +6,6 @@
 //
 
 import AppKit
-import AVFoundation
-import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -25,38 +23,25 @@ enum DefaultViewer {
             }
         }
 
-        fileprivate var extensions: Set<String> {
-            switch self {
-            case .images: return ViewerFiles.images
-            case .videos: return ViewerFiles.videos
-            case .audio: return ViewerFiles.audio
-            }
-        }
-
-        /// The system's own list for camera raw, one type for each maker.
+        /// The everyday formats only: macOS asks the user to confirm each type, one dialog after another. The rarer ones Cove can
+        /// open are left to the Finder's "Open With".
         fileprivate var types: [UTType] {
-            var types = Set(extensions.compactMap { UTType(filenameExtension: $0) }.filter { !$0.isDynamic })
-            if self == .images {
-                let readable = (CGImageSourceCopyTypeIdentifiers() as? [String] ?? []).compactMap { UTType($0) }
-                types.formUnion(readable.filter { $0.conforms(to: .rawImage) })
+            let extensions: [String]
+            switch self {
+            case .images: extensions = ["jpg", "png", "webp", "gif", "heic", "tiff"]
+            case .videos: extensions = ["mp4", "mov"]
+            case .audio: extensions = ["mp3", "m4a", "wav", "flac"]
             }
-            return types.sorted { $0.identifier < $1.identifier }
+            return extensions.compactMap { UTType(filenameExtension: $0) }
         }
     }
-
-    /// Often opened in an app of the user's own (an editor, Photoshop): taken over from Preview only.
-    private static let onlyFromPreview: Set<UTType> = [.svg, UTType("com.adobe.photoshop-image")].compactMap { $0 }.reduce(into: []) { $0.insert($1) }
 
     private static func opener(of type: UTType) -> String? {
         NSWorkspace.shared.urlForApplication(toOpen: type).flatMap { Bundle(url: $0)?.bundleIdentifier }
     }
 
     private static func remaining(_ group: Group) -> [UTType] {
-        group.types.filter { type in
-            let current = opener(of: type)
-            if current == Bundle.main.bundleIdentifier { return false }
-            return !onlyFromPreview.contains(type) || current == "com.apple.Preview"
-        }
+        group.types.filter { opener(of: $0) != Bundle.main.bundleIdentifier }
     }
 
     static func isDefault(_ group: Group) -> Bool { remaining(group).isEmpty }
