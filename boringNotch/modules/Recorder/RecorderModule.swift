@@ -14,7 +14,7 @@ final class RecorderModule: NotchModule {
     let id = RecorderModule.moduleID
     var title: String { String(localized: "Record") }
     let systemImage = "record.circle"
-    let tabOrder = 27
+    let tabOrder = 12   // between the Shelf and the Player
 
     func makeExpandedView() -> AnyView { AnyView(RecorderView()) }
 

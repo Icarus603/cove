@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Cove is a macOS 14+ (Apple Silicon) menu-bar app that turns the notch into a tabbed dashboard (Home, Shelf, Player, Photos, Markets, System, Record). It is a heavily modified fork of Boring Notch; the Xcode project, scheme and source folder are still named `boringNotch`.
+Cove is a macOS 14+ (Apple Silicon) menu-bar app that turns the notch into a tabbed dashboard (Home, Shelf, Record, Player, Photos, Markets, System). It is a heavily modified fork of Boring Notch; the Xcode project, scheme and source folder are still named `boringNotch`.
 
 ## Commands
 
