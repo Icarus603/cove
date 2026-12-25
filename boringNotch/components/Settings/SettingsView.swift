@@ -41,6 +41,16 @@ struct SettingsView: View {
             ("Photos", "Photos", "photo.on.rectangle"),
             ("Markets", "Markets", "chart.line.uptrend.xyaxis"),
         ]),
+        ("Agents", [
+            ("Agents", "Connections", "sparkles"),
+            ("AgentDisplay", "Agent Display", "rectangle.3.group"),
+            ("AgentMascots", "Mascots", "face.smiling"),
+            ("AgentSound", "Sounds", "speaker.wave.2"),
+            ("AgentAutomation", "Automation", "bolt.badge.automatic"),
+            ("AgentRemote", "Remote Hosts", "network"),
+            ("AgentBuddy", "Buddy", "dot.radiowaves.left.and.right"),
+            ("AgentHooks", "Hooks", "link"),
+        ]),
         ("More", [
             ("Shortcuts", "Shortcuts", "keyboard"),
             ("Advanced", "Advanced", "gearshape.2"),
@@ -96,7 +106,7 @@ struct SettingsView: View {
             }
             .listStyle(SidebarListStyle())
             // The small row style only for its lower minimum height: text and icons keep the regular size, and the rows are a little
-            // shorter than regular ones, so the whole list fits a window of the usual height. While it fits it does not move under a swipe.
+            // shorter than regular ones, so more of the list shows at once. When the window is tall enough for all of it, it does not move under a swipe.
             .environment(\.sidebarRowSize, .small)
             .scrollBounceBehavior(.basedOnSize)
             .tint(.effectiveAccent)
@@ -143,6 +153,10 @@ struct SettingsView: View {
                     Shortcuts()
                 case "Modules":
                     ModulesSettings()
+                case "Agents":
+                    AgentsSettings()
+                case "AgentDisplay", "AgentMascots", "AgentSound", "AgentAutomation", "AgentRemote", "AgentBuddy", "AgentHooks":
+                    AgentSettingsPage(id: selectedTab)
                 case "Advanced":
                     Advanced()
                 case "About":

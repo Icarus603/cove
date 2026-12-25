@@ -46,19 +46,20 @@ struct TabSelectionView: View {
                     .foregroundStyle(tab == coordinator.currentView ? .white : .gray)
                     .background {
                         if tab == coordinator.currentView {
-                            Capsule()
+                            Circle()
                                 .fill(coordinator.currentView == tab ? Color(nsColor: .secondarySystemFill) : Color.clear)
-                                .matchedGeometryEffect(id: "capsule", in: animation)
+                                .frame(width: TabButton.selectionDiameter, height: TabButton.selectionDiameter)
+                                .matchedGeometryEffect(id: "selection", in: animation)
                         } else {
-                            Capsule()
+                            Circle()
                                 .fill(coordinator.currentView == tab ? Color(nsColor: .secondarySystemFill) : Color.clear)
-                                .matchedGeometryEffect(id: "capsule", in: animation)
+                                .frame(width: TabButton.selectionDiameter, height: TabButton.selectionDiameter)
+                                .matchedGeometryEffect(id: "selection", in: animation)
                                 .hidden()
                         }
                     }
                 }
             }
-            .clipShape(Capsule())
             .frame(maxHeight: .infinity, alignment: .center)
             .preference(key: TabPaddingKey.self, value: padding)
         }

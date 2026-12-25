@@ -35,7 +35,7 @@
 
 1. 从[最新版本](https://github.com/Icarus603/cove/releases/latest)下载 `Cove.dmg`，把 Cove 拖进「应用程序」。
 2. Cove 没有经过 Apple 公证，所以第一次要：对 Cove 右键点击 →「打开」，或到 **系统设置 → 隐私与安全性** 允许。
-3. 之后 Cove 会透过 [Sparkle](https://sparkle-project.org) 自己更新：启动时和每小时检查，并在不会打扰你的时候（刘海收合、设置窗口关闭）自动安装。**关于 → 检查更新** 可手动检查。
+3. 之后 Cove 会透过 [Sparkle](https://sparkle-project.org) 自己更新：启动时和每小时检查，并在不会打扰你的时候（刘海收合、设置窗口关闭、没有智能体在等你）自动安装。**关于 → 检查更新** 可手动检查。
 
 ## 怎么使用 Cove
 
@@ -43,7 +43,7 @@
 
 1. **启动 Cove。** 一段简短的欢迎画面会询问选用功能需要的权限（行事历与提醒事项、辅助功能、音乐）。只授权你会用到的，其他功能没有这些权限也能用。
 2. **展开刘海。** 把鼠标移到刘海上停一下就会展开，移开就收起。（可在 **设置 → 通用** 改成点击才展开。）
-3. **切换分页**：用上方的图标切换主页、暂存器、播放器、相簿、行情。
+3. **切换分页**：用上方的图标切换主页、暂存器、播放器、相簿、行情、系统、智能体。
 4. **打开设置**：点展开后的齿轮，或菜单栏上的 Cove 图标。**设置 → 模块** 决定要显示哪些分页，**功能** 底下的各页负责设置每个分页。
 5. **变成你的。** **设置 → 高级** 可自订强调色，所有侧栏、按钮和焦点框都会跟着变。
 
@@ -101,6 +101,13 @@
 2. 点卡片看图表：卷动或捏合缩放，拖拽回看历史，鼠标移上去显示十字线和详细数据。可切换周期，也能打开 SMA、EMA、RSI、MACD 或布尔通道。
 3. **设置 → 行情** 有涨跌颜色、「隐藏余额」开关，以及选填的**只读** Binance API 密钥（用来显示你的资产）。Cove 无法交易，也请你永远不要给它能交易的密钥。
 
+### 看你的代码智能体（智能体）
+
+1. 照平常的方式在终端机或编辑器里启动 Claude Code、Codex、Gemini CLI、Cursor 或其他 30 多种代理。
+2. 收合的刘海旁有只吉祥物显示它们在做什么。从它展开刘海，会直接落在**智能体**分页：每个工作阶段的状态，以及等你处理的工具调用或问题。
+3. 在那里直接**批准或拒绝**工具调用，或回答问题。
+4. **设置 → 智能体 → 连接** 列出 Cove 在这台 Mac 上找到的工具。加入 hook 前会先备份它们的设置，也可以逐一关闭。
+
 ### 用暂存器搬文件
 
 **把文件拖到刘海上**，暂放在暂存器，再拖到别的 App，或用 AirDrop 传出去。在 Cove 里，拖放永远代表暂存器；播放器和相簿资料库用的是各自的「添加」按钮。
@@ -116,6 +123,8 @@
 | **播放器** | 音频与视频资料库，有播放列表、队列、弹出窗口和迷你播放器。 |
 | **相簿** | 只记录位置的相簿资料库，由你自己建相簿，有大窗口和刘海内的快速浏览。 |
 | **行情** | Binance 实时价格与 K 线图。 |
+| **系统** | CPU、内存与缓存、GPU、功耗与电池、磁盘空间与读写、网速，附最近一分钟的曲线。 |
+| **智能体** | Claude Code、Codex、Gemini CLI、Cursor 等 30 多种代码代理的实时状态。 |
 
 ### 播放器
 
@@ -143,6 +152,10 @@
 - 有搜索功能的自选列表，涨跌颜色可自订。
 - 只读。**Cove 无法交易。**
 
+### 智能体
+
+来自 [CodeIsland](https://github.com/wxtsky/CodeIsland)：Claude Code、Codex、Gemini CLI、Cursor 等 30 多种代码代理的实时状态；可在刘海里批准工具调用、回答问题；收合的刘海旁有只吉祥物，从它展开刘海会直接落在这个分页。
+
 ### 主页和暂存器
 
 媒体控制、行事历、HUD 和拖放暂存架来自 [Boring.Notch](https://github.com/TheBoredTeam/boring.notch)。
@@ -161,7 +174,7 @@
 xcodebuild -project boringNotch.xcodeproj -scheme boringNotch build
 ```
 
-每个套件都有自己的测试：在 `Packages/NotchKit` 里运行 `swift test`。播放器与相簿逻辑的无头检查在 `scripts/`（`test-player.sh`、`test-indicators.sh`）和截屏测试脚本（`scripts/shots.sh`）里。`python3 scripts/make_banner.py` 会重新绘制上面的横幅。
+每个套件都有自己的测试：在 `Packages/NotchKit`、`Packages/AgentHub` 里运行 `swift test`。播放器与相簿逻辑的无头检查在 `scripts/`（`test-player.sh`、`test-indicators.sh`）和截屏测试脚本（`scripts/shots.sh`）里。`python3 scripts/make_banner.py` 会重新绘制上面的横幅。
 
 ### 目录结构
 
@@ -169,6 +182,7 @@ xcodebuild -project boringNotch.xcodeproj -scheme boringNotch build
 boringNotch/              应用程序本体（Boring.Notch 的分支）
   modules/                播放器、相簿、行情等分页
 Packages/NotchKit         NotchModule 与 ModuleRegistry（分页系统）
+Packages/AgentHub         CodeIsland 的引擎、hook 桥接和代理分页
 Design/make_icons.swift   绘制 App 与菜单栏图标
 scripts/                  打包、更新源、横幅与测试脚本
 docs/                     README 图片
@@ -186,8 +200,8 @@ scripts/release.sh 1.0.0 "一句话摘要"   # 第三个参数可选：发版说
 
 ## 许可证
 
-[GPL-3.0](LICENSE)。
+[GPL-3.0](LICENSE)。包含来自 CodeIsland 的 MIT 许可证代码，许可证声明在 `Packages/AgentHub/LICENSE-CodeIsland`。
 
 ## 致谢
 
-Cove 创建在 [Boring.Notch](https://github.com/TheBoredTeam/boring.notch) 之上，并使用 [Sparkle](https://sparkle-project.org) 更新。感谢它们的作者。
+Cove 创建在 [Boring.Notch](https://github.com/TheBoredTeam/boring.notch) 和 [CodeIsland](https://github.com/wxtsky/CodeIsland) 之上，并使用 [Sparkle](https://sparkle-project.org) 更新。感谢它们的作者。

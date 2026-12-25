@@ -19,13 +19,15 @@ struct TabButton: View {
     static let iconWidth: CGFloat = 18
     static let roomiestPadding: CGFloat = 9
     static let tightestPadding: CGFloat = 3
+    /// The circle behind the selected icon: the row's full height, however close the icons sit.
+    static let selectionDiameter: CGFloat = 26
 
     var body: some View {
         Button(action: onClick) {
             Image(systemName: icon)
                 .frame(width: TabButton.iconWidth)
                 .padding(.horizontal, horizontalPadding)
-                .contentShape(Capsule())
+                .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
         .help(Text(label))

@@ -83,15 +83,18 @@ struct BoringHeader: View {
         .onPreferenceChange(TabPaddingKey.self) { if let padding = $0 { tabPadding = padding } }
     }
 
-    /// A button right of the notch, drawn exactly like a tab on the left: the same capsule, the same 26 pt height and the same
-    /// spacing, so the two rows read as one bar. The selected one is lit the same way.
+    /// A button right of the notch, drawn exactly like a tab on the left: the same circle when selected, the same 26 pt height and the same
+    /// spacing, so the two rows read as one bar.
     private func trailingButton(label: String, icon: String, selected: Bool, action: @escaping () -> Void) -> some View {
         TabButton(label: label, icon: icon, selected: selected, horizontalPadding: tabPadding, onClick: action)
             .font(.body)   // the row's headline font is for the battery and the HUD; the icons keep the tab bar's size
             .frame(height: 26)
             .foregroundStyle(selected ? .white : .gray)
             .background {
-                if selected { Capsule().fill(Color(nsColor: .secondarySystemFill)) }
+                if selected {
+                    Circle().fill(Color(nsColor: .secondarySystemFill))
+                        .frame(width: TabButton.selectionDiameter, height: TabButton.selectionDiameter)
+                }
             }
     }
 

@@ -122,6 +122,7 @@
 		B18654392C6F4990000B926A /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = B18654382C6F4990000B926A /* KeyboardShortcuts */; };
 		B186543C2C6F49AE000B926A /* ShortcutConstants.swift in Sources */ = {isa = PBXBuildFile; fileRef = B186543B2C6F49AE000B926A /* ShortcutConstants.swift */; };
 		B19016222CC15B3D00E3F12E /* Defaults in Frameworks */ = {isa = PBXBuildFile; productRef = B19016212CC15B3D00E3F12E /* Defaults */; };
+		A1B2C3D4E5F60718293A4D01 /* AgentHub in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F60718293A4D03 /* AgentHub */; };
 		A1B2C3D4E5F60718293A4B01 /* NotchKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F60718293A4B03 /* NotchKit */; };
 		A1B2C3D4E5F60718293A4C01 /* LAME in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F60718293A4C03 /* LAME */; };
 		B19016242CC15B5000E3F12E /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19016232CC15B4D00E3F12E /* Constants.swift */; };
@@ -340,6 +341,7 @@
 				B19016222CC15B3D00E3F12E /* Defaults in Frameworks */,
 				A1B2C3D4E5F60718293A4B01 /* NotchKit in Frameworks */,
 				A1B2C3D4E5F60718293A4C01 /* LAME in Frameworks */,
+				A1B2C3D4E5F60718293A4D01 /* AgentHub in Frameworks */,
 				111BE95D2ECD71E10079DD4E /* AsyncXPCConnection in Frameworks */,
 				B1628B922CC260C0003D8DF3 /* SwiftUIIntrospect in Frameworks */,
 			);
@@ -770,6 +772,7 @@
 				14CEF4102C5CAED300855D72 /* Resources */,
 				B1ECFA062C6FE58A002ACD87 /* Embed Frameworks */,
 				11F748412EC8051E00F841DB /* Embed XPC Services */,
+				A1B2C3D4E5F60718293A4F01 /* Build and embed codeisland-bridge */,
 			);
 			buildRules = (
 			);
@@ -788,6 +791,7 @@
 				B19016212CC15B3D00E3F12E /* Defaults */,
 				A1B2C3D4E5F60718293A4B03 /* NotchKit */,
 				A1B2C3D4E5F60718293A4C03 /* LAME */,
+				A1B2C3D4E5F60718293A4D03 /* AgentHub */,
 				B1628B912CC260C0003D8DF3 /* SwiftUIIntrospect */,
 				1194E8842EA57D23009C82D6 /* SkyLightWindow */,
 				111BE95C2ECD71E10079DD4E /* AsyncXPCConnection */,
@@ -851,6 +855,7 @@
 				B19016202CC15B3D00E3F12E /* XCRemoteSwiftPackageReference "Defaults" */,
 				A1B2C3D4E5F60718293A4B02 /* XCLocalSwiftPackageReference "Packages/NotchKit" */,
 				A1B2C3D4E5F60718293A4C02 /* XCLocalSwiftPackageReference "Packages/LAME" */,
+				A1B2C3D4E5F60718293A4D02 /* XCLocalSwiftPackageReference "Packages/AgentHub" */,
 				B1628B902CC260C0003D8DF3 /* XCRemoteSwiftPackageReference "swiftui-introspect" */,
 				1194E8832EA57D23009C82D6 /* XCRemoteSwiftPackageReference "SkyLightWindow" */,
 				111BE95B2ECD71E10079DD4E /* XCRemoteSwiftPackageReference "AsyncXPCConnection" */,
@@ -888,6 +893,28 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A1B2C3D4E5F60718293A4F01 /* Build and embed codeisland-bridge */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build and embed codeisland-bridge";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\n# Builds codeisland-bridge (the hook helper the agent module installs into ~/.codeisland) and ships it in Contents/Helpers.\nPKG=\"$SRCROOT/Packages/AgentHub\"\nDEST=\"$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers\"\nmkdir -p \"$DEST\"\nif [ \"$CONFIGURATION\" = \"Release\" ]; then\n  ARCH_FLAGS=\"--arch arm64 --arch x86_64\"\nelse\n  ARCH_FLAGS=\"--arch $(uname -m)\"\nfi\ncd \"$PKG\"\nenv -i HOME=\"$HOME\" PATH=\"/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin\" DEVELOPER_DIR=\"$DEVELOPER_DIR\" \\\n  /usr/bin/xcrun swift build -c release $ARCH_FLAGS --product codeisland-bridge --scratch-path \"$SRCROOT/.build/bridge\" >&2\nBIN=\"$(find \"$SRCROOT/.build/bridge\" -type f -name codeisland-bridge -ipath \"*release*\" ! -path \"*.dSYM*\" | head -1)\"\n[ -n \"$BIN\" ] || { echo \"error: codeisland-bridge was not built\" >&2; exit 1; }\ncp -f \"$BIN\" \"$DEST/codeisland-bridge\"\nchmod 755 \"$DEST/codeisland-bridge\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		11F7484B2EC9AABA00F841DB /* Sources */ = {
@@ -1347,6 +1374,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/LAME;
 		};
+		A1B2C3D4E5F60718293A4D02 /* XCLocalSwiftPackageReference "Packages/AgentHub" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/AgentHub;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -1459,6 +1490,10 @@
 			isa = XCSwiftPackageProductDependency;
 			package = B18654372C6F4990000B926A /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */;
 			productName = KeyboardShortcuts;
+		};
+		A1B2C3D4E5F60718293A4D03 /* AgentHub */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = AgentHub;
 		};
 		A1B2C3D4E5F60718293A4B03 /* NotchKit */ = {
 			isa = XCSwiftPackageProductDependency;

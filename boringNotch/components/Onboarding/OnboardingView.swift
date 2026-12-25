@@ -13,6 +13,7 @@ enum OnboardingStep {
     case remindersPermission
     case accessibilityPermission
     case filesPermission
+    case agents
     case musicPermission
     case finished
 }
@@ -111,18 +112,26 @@ struct OnboardingView: View {
                         Task {
                             await requestFilesPermission()
                             withAnimation(.easeInOut(duration: 0.6)) {
-                                step = .musicPermission
+                                step = .agents
                             }
                         }
                     },
                     onSkip: {
                         withAnimation(.easeInOut(duration: 0.6)) {
-                            step = .musicPermission
+                            step = .agents
                         }
                     }
                 )
                 .transition(.opacity)
                 
+            case .agents:
+                AgentsOnboardingView {
+                    withAnimation(.easeInOut(duration: 0.6)) {
+                        step = .musicPermission
+                    }
+                }
+                .transition(.opacity)
+
             case .musicPermission:
                 MusicControllerSelectionView(
                     onContinue: {
