@@ -162,7 +162,7 @@ class BoringViewModel: NSObject, ObservableObject {
         return false
     }
 
-    private func isPointerOnClosedAccessoryWing() -> Bool {
+    private func isPointerOnClosedWing() -> Bool {
         guard let frame = getScreenFrame(screenUUID) else { return false }
         let x = NSEvent.mouseLocation.x
         let halfCore = max(0, closedNotchSize.width / 2 - 12)
@@ -183,11 +183,10 @@ class BoringViewModel: NSObject, ObservableObject {
         if pinned {
             isPinnedOpen = true
         }
-        // Only jump from Home to Player/Agents when the pointer opens from the accessory wing
-        // (or an agent actively needs input), so hovering the center notch preserves Home.
-        // Idle agent sessions do not count: nobody checks on agents that have nothing to say, so Home stays the resting page.
-        let onWing = isPointerOnClosedAccessoryWing()
-        // Only a page left over from before the last closing is dropped: one set since then (an agent's card, a drag onto the
+        // Only jump from Home to the Player when the pointer opens from a wing of the closed notch, so hovering the center
+        // notch preserves Home.
+        let onWing = isPointerOnClosedWing()
+        // Only a page left over from before the last closing is dropped: one set since then (a drag onto the
         // notch) is what this opening is for.
         let pageIsLeftOver = lastClosedAt.map { coordinator.pageSetAt <= $0 } ?? false
         if notchState == .closed, pageIsLeftOver, coordinator.currentView != .home,
@@ -197,36 +196,21 @@ class BoringViewModel: NSObject, ObservableObject {
         {
             coordinator.currentView = .home
         }
-        // With no agent working or waiting, the Agents tab has nothing to say: whatever left it there (a completion card, a
-        // remembered page), the opening starts on Home.
-        if notchState == .closed, pageIsLeftOver, coordinator.currentView.id == AppModules.agents.id, AppModules.agents.attention == .none {
-            coordinator.currentView = .home
-        }
-        // A screenshot just landed on the shelf: opening the notch means "take it", so go to the Shelf first, from any page
-        // unless an agent is waiting for an answer.
-        // While recording, the notch is opened to see to the recording; a page set since the last closing (a drag, an agent's
-        // card) still comes first, and so does an agent waiting for an answer.
+        // A screenshot just landed on the shelf: opening the notch means "take it", so go to the Shelf first, from any page.
+        // While recording, the notch is opened to see to the recording; a page set since the last closing (a drag) still comes first.
         if notchState == .closed, RecorderController.shared.isRunning, lastClosedAt == nil || pageIsLeftOver,
-           AppModules.agents.attention != .needsInput,
            !AppModules.registry.disabledIDs.contains(RecorderModule.moduleID)
         {
             coordinator.currentView = NotchViews(id: RecorderModule.moduleID)
-        } else if notchState == .closed, AppModules.agents.attention != .needsInput,
+        } else if notchState == .closed,
            !AppModules.registry.disabledIDs.contains(NotchViews.shelf.id),
            ScreenshotShelfWatcher.shared.consumeFreshScreenshot()
         {
             coordinator.currentView = .shelf
         } else if notchState == .closed, coordinator.currentView == .home,
-           onWing, PlayerMiniState.shared.visible, !AppModules.agents.isCompactBarBusy
+           onWing, PlayerMiniState.shared.visible
         {
             coordinator.currentView = NotchViews(id: PlayerModule.moduleID)
-        } else if notchState == .closed, coordinator.currentView == .home,
-           ((onWing && AppModules.agents.isCompactBarBusy) || AppModules.agents.attention == .needsInput),
-           AppModules.agentBarShown(
-               musicActive: MusicManager.shared.isPlaying || !MusicManager.shared.isPlayerIdle,
-               musicLiveActivityEnabled: coordinator.musicLiveActivityEnabled)
-        {
-            coordinator.currentView = NotchViews(id: AppModules.agents.id)
         }
         if notchState == .closed { AppModules.notchOpened() }
         self.notchSize = AppModules.openSize()
@@ -269,8 +253,7 @@ class BoringViewModel: NSObject, ObservableObject {
         homeResetTask?.cancel()
         if NotchKeyboard.remembersPageOnClose(rememberEnabled: coordinator.openLastTabByDefault,
                                               isShelfPage: coordinator.currentView == .shelf,
-                                              shelfIsEmpty: ShelfStateViewModel.shared.isEmpty,
-                                              pageChosenByApp: AppModules.consumePageChosenByApp(currentID: coordinator.currentView.id)) {
+                                              shelfIsEmpty: ShelfStateViewModel.shared.isEmpty) {
             homeResetTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(Self.rememberedTabLifetime))
                 guard !Task.isCancelled, let self, self.notchState == .closed,
