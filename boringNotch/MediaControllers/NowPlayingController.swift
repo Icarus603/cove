@@ -74,8 +74,8 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
     /// Ends the adapter and the stream. The controller that replaces this one calls it: the stream task holds the controller
     /// for as long as it reads, so waiting for deinit would keep the adapter alive for ever.
     func stop() {
-        spotifyPoller?.cancel()
-        spotifyPoller = nil
+        modesPoller?.cancel()
+        modesPoller = nil
         streamTask?.cancel()
         streamTask = nil
         if let observer = terminationObserver { NotificationCenter.default.removeObserver(observer); terminationObserver = nil }
@@ -134,7 +134,7 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
             MRMediaRemoteSetRepeatModePointer, to: (@convention(c) (Int) -> Void).self)
 
         Task { await setupNowPlayingObserver() }
-        startSpotifyPollerIfNeeded()
+        startModesPollerIfNeeded()
     }
 
     deinit {
@@ -221,27 +221,66 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
         return true
     }
     
-    private var spotifyRepeatHoldUntil = Date.distantPast
-    private var spotifyPoller: Task<Void, Never>?
+    private var modesHoldUntil = Date.distantPast
+    private var modesPoller: Task<Void, Never>?
 
-    /// While Spotify is the source, its repeat and shuffle are read every few seconds: MediaRemote reports neither, so a change
-    /// made inside Spotify itself would never reach the notch otherwise. A press of ours is not overwritten for a moment.
-    private func startSpotifyPollerIfNeeded() {
-        guard spotifyPoller == nil else { return }
-        // Shuffle and repeat are only shown in the open notch, so Spotify is read only then: a script every 250 ms while the
+    /// While Spotify or Music is the source, its repeat and shuffle are read from the app: MediaRemote reports neither, so a
+    /// change made inside the app itself would never reach the notch otherwise. A press of ours is not overwritten for a moment.
+    private func startModesPollerIfNeeded() {
+        guard modesPoller == nil else { return }
+        // Shuffle and repeat are only shown in the open notch, so the app is read only then: a script every 250 ms while the
         // notch is closed kept Cove at several percent of a core for as long as Spotify played. Within a second of opening
         // the notch the modes are read again.
-        spotifyPoller = Task { [weak self] in
+        modesPoller = Task { [weak self] in
             while !Task.isCancelled {
                 let open = await AppModules.isNotchOpen
                 try? await Task.sleep(for: .milliseconds(open ? 250 : 1000))
                 guard let self else { return }
-                guard await AppModules.isNotchOpen,
-                      self.playbackState.bundleIdentifier == "com.spotify.client",
-                      !NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client").isEmpty else { continue }
-                await self.syncSpotifyModes()
+                guard await AppModules.isNotchOpen else { continue }
+                switch self.playbackState.bundleIdentifier {
+                case "com.spotify.client":
+                    guard !NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client").isEmpty else { continue }
+                    await self.syncSpotifyModes()
+                case "com.apple.Music":
+                    await self.syncMusicModes()
+                default:
+                    continue
+                }
             }
         }
+    }
+
+    private var musicModesInFlight = false
+
+    /// Music's scripting knows all three repeat modes, shuffle and the favourite mark, and answers in about 25 ms. The timeout
+    /// keeps a Music that is busy starting up from holding the ticks back for long.
+    private func syncMusicModes() async {
+        let music = "com.apple.Music"
+        guard !musicModesInFlight, Date() >= modesHoldUntil,
+              !NSRunningApplication.runningApplications(withBundleIdentifier: music).isEmpty,
+              MediaAutomation.isGranted(music) else { return }
+        musicModesInFlight = true   // one read at a time: a track change brings a burst of reports
+        defer { musicModesInFlight = false }
+        let r = try? await AppleScriptHelper.execute("""
+            with timeout of 2 seconds
+                tell application "Music"
+                    set liked to false
+                    try
+                        set liked to favorited of current track
+                    end try
+                    return {song repeat is one, song repeat is all, shuffle enabled, liked}
+                end tell
+            end timeout
+            """)
+        guard let r, r.numberOfItems == 4,
+              playbackState.bundleIdentifier == music,
+              Date() >= modesHoldUntil else { return }   // the user pressed while the read was in flight
+        let mode: RepeatMode = r.atIndex(1)?.booleanValue == true ? .one : r.atIndex(2)?.booleanValue == true ? .all : .off
+        let shuffled = r.atIndex(3)?.booleanValue ?? false
+        let liked = r.atIndex(4)?.booleanValue ?? false
+        if playbackState.repeatMode != mode { playbackState.repeatMode = mode }
+        if playbackState.isShuffled != shuffled { playbackState.isShuffled = shuffled }
+        if playbackState.isFavorite != liked { playbackState.isFavorite = liked }
     }
 
     private var spotifyWebCheckedAt = Date.distantPast
@@ -252,9 +291,9 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
     /// Scripting is local (about 15 ms), so it is read every tick and shuffle follows Spotify at once. It cannot tell the repeat modes
     /// apart, so the Web API (a network round trip) is asked on its own, never holding the ticks back.
     private func syncSpotifyModes() async {
-        guard Date() >= spotifyRepeatHoldUntil else { return }
+        guard Date() >= modesHoldUntil else { return }
         let r = try? await AppleScriptHelper.execute("tell application \"Spotify\" to return {repeating, shuffling}")
-        guard Date() >= spotifyRepeatHoldUntil else { return }   // the user pressed while the read was in flight
+        guard Date() >= modesHoldUntil else { return }   // the user pressed while the read was in flight
         let scriptRepeat = r?.atIndex(1)?.booleanValue
         let connected = await SpotifyWebAPI.shared.isConnected
         var state = playbackState
@@ -279,7 +318,7 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
             spotifyWebCheckedAt = Date()
             Task {
                 defer { spotifyWebInFlight = false }
-                guard let name = await SpotifyWebAPI.shared.repeatState(), Date() >= spotifyRepeatHoldUntil else { return }
+                guard let name = await SpotifyWebAPI.shared.repeatState(), Date() >= modesHoldUntil else { return }
                 let mode: RepeatMode = name == "track" ? .one : name == "context" ? .all : .off
                 if playbackState.repeatMode != mode { playbackState.repeatMode = mode }
             }
@@ -293,10 +332,11 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
             // (reading Spotify first is slow, and it updates `shuffling` late, so quick presses would read a stale value)
             let target = !playbackState.isShuffled
             playbackState.isShuffled = target
-            spotifyRepeatHoldUntil = Date().addingTimeInterval(4)
+            modesHoldUntil = Date().addingTimeInterval(4)
             try? await AppleScriptHelper.executeVoid("tell application \"Spotify\" to set shuffling to \(target ? "true" : "false")")
             return
         }
+        modesHoldUntil = Date().addingTimeInterval(1)   // the app takes a moment to report the new value
         Self.adapter("shuffle", playbackState.isShuffled ? "1" : "3")
         playbackState.isShuffled.toggle()
     }
@@ -310,20 +350,21 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
                 let previous = playbackState.repeatMode
                 let next: RepeatMode = previous == .off ? .all : previous == .all ? .one : .off
                 playbackState.repeatMode = next
-                spotifyRepeatHoldUntil = Date().addingTimeInterval(4)
+                modesHoldUntil = Date().addingTimeInterval(4)
                 if await !web.setRepeat(next == .one ? "track" : next == .all ? "context" : "off") {
                     playbackState.repeatMode = previous
-                    spotifyRepeatHoldUntil = .distantPast
+                    modesHoldUntil = .distantPast
                 }
                 return
             }
             // Not connected: its scripting only knows on/off. Flip at once from what the notch knows, then send the explicit value
             let target: RepeatMode = playbackState.repeatMode == .off ? .all : .off
             playbackState.repeatMode = target
-            spotifyRepeatHoldUntil = Date().addingTimeInterval(4)
+            modesHoldUntil = Date().addingTimeInterval(4)
             try? await AppleScriptHelper.executeVoid("tell application \"Spotify\" to set repeating to \(target == .all ? "true" : "false")")
             return
         }
+        modesHoldUntil = Date().addingTimeInterval(1)
         let newRepeatMode = (playbackState.repeatMode == .off) ? 3 : (playbackState.repeatMode.rawValue - 1)
         playbackState.repeatMode = RepeatMode(rawValue: newRepeatMode) ?? .off
         Self.adapter("repeat", String(newRepeatMode))
@@ -486,7 +527,7 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
                 newPlaybackState.repeatMode = (r.atIndex(1)?.booleanValue ?? false) ? .all : .off
                 newPlaybackState.isShuffled = r.atIndex(2)?.booleanValue ?? false
             }
-            if Date() < spotifyRepeatHoldUntil {   // just pressed here: Spotify may not have caught up yet
+            if Date() < modesHoldUntil {   // just pressed here: Spotify may not have caught up yet
                 newPlaybackState.repeatMode = self.playbackState.repeatMode
                 newPlaybackState.isShuffled = self.playbackState.isShuffled
             } else if await SpotifyWebAPI.shared.isConnected {
@@ -495,8 +536,17 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
             }
         }
 
+        if newPlaybackState.bundleIdentifier == "com.apple.Music", self.playbackState.bundleIdentifier == "com.apple.Music" {
+            // MediaRemote reports none of these for Music: keep what Music itself last said until it is read again below
+            newPlaybackState.repeatMode = self.playbackState.repeatMode
+            newPlaybackState.isShuffled = self.playbackState.isShuffled
+            newPlaybackState.isFavorite = self.playbackState.isFavorite
+                && newPlaybackState.title == self.playbackState.title && newPlaybackState.album == self.playbackState.album
+        }
+
         self.playbackState = newPlaybackState
-        
+        if newPlaybackState.bundleIdentifier == "com.apple.Music" { Task { await syncMusicModes() } }
+
         // Fetch favorite state for supported apps asynchronously
         // await fetchFavoriteStateIfSupported()
     }
