@@ -76,6 +76,28 @@ struct ToolbarPillButton: View {
     }
 }
 
+/// Something to do, beside a row of chips in the notch: outlined, so that the filled chip is always the one that is selected.
+struct NotchActionLabel: View {
+    let title: LocalizedStringKey
+    let symbol: String
+    var size: CGFloat = 11
+    var height: CGFloat = 24
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol).font(.system(size: size - 2, weight: .bold))
+            Text(title).lineLimit(1)
+        }
+        .font(.system(size: size, weight: .semibold))
+        .padding(.horizontal, 10).frame(height: height)
+        // Two fills, not a stroke: a stroked capsule grows a tick at each end. The notch behind it is always black.
+        .background(Capsule().fill(Color(white: 0.3)).overlay(Capsule().inset(by: 1).fill(Color.black)))
+        .foregroundStyle(Color.white.opacity(0.85))
+        .contentShape(Capsule())
+        .fixedSize()
+    }
+}
+
 /// A search field on the same grid.
 struct ToolbarSearchField: View {
     @Binding var text: String

@@ -259,8 +259,8 @@ struct PhotoViewer: View {
     private func iconButton(_ symbol: String, help: LocalizedStringKey, active: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 13, weight: .medium))
-                .foregroundStyle(active ? Color.effectiveAccent : .white)
-                .frame(width: ToolbarMetrics.height, height: ToolbarMetrics.height).contentShape(Rectangle())
+                .frame(width: ToolbarMetrics.height, height: ToolbarMetrics.height)
+                .onAccent(active, in: Circle()).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(Text(help))
     }

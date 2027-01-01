@@ -10,6 +10,8 @@ import SwiftUI
 struct HoverButton: View {
     var icon: String
     var iconColor: Color = .primary
+    /// Switched on (shuffle, repeat): on the accent, as in the Player.
+    var isOn = false
     var scale: Image.Scale = .medium
     var action: () -> Void
     var contentTransition: ContentTransition = .symbolEffect;
@@ -28,9 +30,10 @@ struct HoverButton: View {
                     Capsule()
                         .fill(isHovering ? Color.gray.opacity(0.2) : .clear)
                         .frame(width: size, height: size)
+                        .overlay { if isOn { AccentFill(shape: Circle()).frame(width: 24, height: 24) } }
                         .overlay {
                             Image(systemName: icon)
-                                .foregroundColor(iconColor)
+                                .foregroundColor(isOn ? Color.onAccent : iconColor)
                                 .contentTransition(contentTransition)
                                 .font(scale == .large ? .largeTitle : .body)
                         }

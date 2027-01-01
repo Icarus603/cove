@@ -24,6 +24,9 @@ final class HomeNowPlaying: ObservableObject {
     @Published private(set) var isShuffled = false
     @Published private(set) var repeatMode: PlayQueue<UUID>.RepeatMode = .off
 
+    /// The track the Player was left on, while it has none loaded.
+    @Published private(set) var leftOn: MediaItem?
+
     private static let placeholder: NSImage = {
         let size = NSSize(width: 256, height: 256)
         return NSImage(size: size, flipped: false) { rect in
@@ -83,7 +86,13 @@ final class HomeNowPlaying: ObservableObject {
         isPlaying = state == .playing
         isShuffled = shuffled
         self.repeatMode = repeatMode
-        guard live, let item else { title = ""; artist = ""; return }
+        leftOn = state == .stopped ? item : nil
+        guard live, let item else {
+            title = ""
+            artist = ""
+            if let leftOn { artwork = PlayerLibrary.shared.artwork(for: leftOn) ?? Self.placeholder }
+            return
+        }
         title = item.title
         artist = item.artist
         artwork = PlayerLibrary.shared.artwork(for: item) ?? Self.placeholder
@@ -93,6 +102,14 @@ final class HomeNowPlaying: ObservableObject {
 
     var position: TimeInterval { PlayerEngine.shared.time }
     var duration: TimeInterval { PlayerEngine.shared.duration }
+
+    /// Plays the track the Player was left on from where it stopped; a video goes where videos are shown.
+    func goOn() {
+        let isVideo = leftOn?.kind == .video
+        _ = PlayerUI.shared   // decides where the track is shown
+        PlayerEngine.shared.togglePlayPause()
+        if isVideo { AppModules.present(moduleID: PlayerModule.moduleID) }
+    }
 
     func togglePlay() { PlayerEngine.shared.togglePlayPause() }
     func next() { PlayerEngine.shared.next() }

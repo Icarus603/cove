@@ -158,7 +158,7 @@ private struct NowPlayingPane: View {
         } label: {
             Image(systemName: "text.badge.plus").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.white.opacity(0.85)).frame(width: 22, height: 22)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .help(Text("Add to playlist"))
     }
 }
@@ -189,11 +189,7 @@ private struct LibraryPane: View {
         HStack(spacing: 6) {
             NotchTextField(text: Binding(get: { ui.search }, set: { ui.search = $0 }), placeholder: "Search")
             Button { ui.chooseFilesToAdd() } label: {
-                Label("Add", systemImage: "plus")
-                    .font(.system(size: 11, weight: .semibold))
-                    .padding(.horizontal, 9).frame(height: 24)
-                    .background(Capsule().fill(Color.white.opacity(0.92)))
-                    .foregroundStyle(Color.black)
+                NotchActionLabel(title: "Add", symbol: "plus")
             }
             .buttonStyle(.plain)
             .help(Text("Add files or folders"))
@@ -241,15 +237,7 @@ private struct LibraryPane: View {
             }
             // A plus with the word beside it, so what it makes is plain without waiting for a tooltip.
             Button { namingText = ""; ui.naming = .new(items: []) } label: {
-                HStack(spacing: 3) {
-                    Image(systemName: "plus").font(.system(size: 9, weight: .bold))
-                    Text("Playlists")
-                }
-                .font(.system(size: 10, weight: .semibold))
-                .padding(.horizontal, 8).frame(height: 20)
-                .overlay(Capsule().stroke(Color.white.opacity(0.3), lineWidth: 1))
-                .foregroundStyle(Color.white.opacity(0.85))
-                .contentShape(Capsule())
+                NotchActionLabel(title: "Playlists", symbol: "plus", size: 10, height: 20)
             }
             .buttonStyle(.plain)
             .help(Text("New playlist…"))
@@ -286,7 +274,7 @@ private struct LibraryPane: View {
         } label: {
             Image(systemName: "ellipsis.circle").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.white.opacity(0.85)).frame(width: 22, height: 22)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .help(Text("Manage Library…"))
     }
 
@@ -327,7 +315,7 @@ private struct LibraryPane: View {
         } label: {
             Image(systemName: "arrow.up.arrow.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.white.opacity(0.85)).frame(width: 22, height: 22)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .help(Text("Sort"))
     }
 
@@ -477,7 +465,7 @@ private struct PlaylistPicker: View {
                             Text(PlayerFormat.clock(item.duration)).font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
                             Image(systemName: isIn ? "checkmark.circle.fill" : "plus.circle")
                                 .font(.system(size: 17))
-                                .foregroundStyle(isIn ? Color.effectiveAccent : Color.white.opacity(0.7))
+                                .foregroundStyle(Color.white.opacity(isIn ? 0.92 : 0.5))
                         }
                         .padding(.horizontal, 6).padding(.vertical, 3).frame(height: 36)
                         .background(RoundedRectangle(cornerRadius: 7).fill(isIn ? Color.white.opacity(0.07) : .clear))
@@ -570,7 +558,7 @@ private struct LibraryRow: View {
             Menu { RowMenu(item: item, items: items) } label: {
                 Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.white.opacity(0.85)).frame(width: 20, height: 22).contentShape(Rectangle())
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             .opacity(hovering ? 1 : 0)
             .help(Text("More"))
         }
@@ -704,7 +692,7 @@ private struct QueueList: View {
                 Text("Up next").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary).textCase(.uppercase)
                 Text("\(queued.count)").font(.system(size: 10)).foregroundStyle(.tertiary)
                 Spacer()
-                Button("Library") { ui.showQueue = false }.buttonStyle(.plain).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.effectiveAccent)
+                Button("Library") { ui.showQueue = false }.buttonStyle(.plain).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.white.opacity(0.85))
             }
             if queued.isEmpty {
                 VStack(spacing: 4) {
@@ -720,12 +708,12 @@ private struct QueueList: View {
                                 Text("\(index + 1)").font(.system(size: 9, design: .monospaced)).foregroundStyle(.tertiary).frame(width: 16)
                                 Thumbnail(item: item, size: 24)
                                 Text(item.title).font(.system(size: 11, weight: now.currentID == item.id ? .bold : .medium))
-                                    .foregroundStyle(now.currentID == item.id ? Color.effectiveAccent : .white).lineLimit(1)
+                                    .foregroundStyle(.white).lineLimit(1)
                                 Spacer(minLength: 4)
                                 Text(PlayerFormat.clock(item.duration)).font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
                             }
                             .padding(.horizontal, 6).frame(height: 30)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(now.currentID == item.id ? Color.effectiveAccent.opacity(0.16) : .clear))
+                            .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(now.currentID == item.id ? 0.1 : 0)))
                             .contentShape(Rectangle())
                             .onTapGesture { engine.playFromQueue(item.id) }
                             .contextMenu {

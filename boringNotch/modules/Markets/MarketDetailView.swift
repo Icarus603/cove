@@ -220,7 +220,7 @@ struct MarketDetailView: View {
                         Text(" ")
                     }
                 }
-                .font(.system(size: 8.5, design: .monospaced))
+                .font(.system(size: 9, design: .monospaced))
                 .foregroundStyle(.secondary)
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -7,20 +7,110 @@
 //
 
 import Combine
+import CoreImage
 import Defaults
 import SwiftUI
 
 // MARK: - Music Player Components
 
+/// The cover from edge to edge at the left of the card, its colours running out behind the title and the controls. With nothing
+/// playing it is the track the Player was left on, and one button to go on with it.
 struct MusicPlayerView: View {
     @EnvironmentObject var vm: BoringViewModel
+    @ObservedObject private var musicManager = MusicManager.shared
+    @ObservedObject private var own = HomeNowPlaying.shared
+    @Default(.lightingEffect) private var lightingEffect
     let albumArtNamespace: Namespace.ID
 
+    private var isIdle: Bool { !own.isActive && musicManager.hasNothing }
+    private var art: NSImage { own.isActive || isIdle ? own.artwork : musicManager.albumArt }
+
     var body: some View {
-        HStack {
-            AlbumArtView(vm: vm, albumArtNamespace: albumArtNamespace).padding(.all, 5)
-            MusicControlsView().drawingGroup().compositingGroup()
+        GeometryReader { geo in
+            if isIdle, own.leftOn == nil {
+                VStack(spacing: 6) {
+                    Image(systemName: "music.note").font(.system(size: 20, weight: .light))
+                    Text("Not Playing").font(.system(size: 11, weight: .medium))
+                }
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                HStack(spacing: 0) {
+                    AlbumArtView(vm: vm, isIdle: isIdle, albumArtNamespace: albumArtNamespace)
+                        .frame(width: geo.size.height, height: geo.size.height)
+                    Group {
+                        if isIdle, let item = own.leftOn { ResumeView(item: item) }
+                        else { MusicControlsView().drawingGroup().compositingGroup() }
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .background { if lightingEffect { CoverGlow(art: art) } }
+            }
         }
+        .notchCard()
+    }
+}
+
+/// The cover's colours behind the card, strongest beside it. Blurred once for each cover and kept as a small picture: a live blur was
+/// worked out anew for every frame of the progress bar above it.
+private struct CoverGlow: View {
+    let art: NSImage
+    @State private var picture: CGImage?
+
+    var body: some View {
+        Color.clear
+            .overlay { if let picture { Image(decorative: picture, scale: 1).resizable().interpolation(.high).scaledToFill() } }
+            .overlay {
+                if picture != nil { LinearGradient(colors: [Color.black.opacity(0.45), Color.black.opacity(0.88)], startPoint: .leading, endPoint: .trailing) }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .allowsHitTesting(false)
+            .animation(.easeOut(duration: 0.3), value: picture == nil)
+            .task(id: ObjectIdentifier(art)) {
+                guard let cover = art.cgImage(forProposedRect: nil, context: nil, hints: nil) else { picture = nil; return }
+                let made = await Task.detached(priority: .userInitiated) { Self.blurred(cover) }.value
+                if !Task.isCancelled { picture = made }
+            }
+    }
+
+    private nonisolated static func blurred(_ cover: CGImage) -> CGImage? {
+        let scale = 160 / CGFloat(max(cover.width, cover.height, 1))
+        let small = CIImage(cgImage: cover).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let soft = small.clampedToExtent().applyingGaussianBlur(sigma: 26).cropped(to: small.extent)
+        return CIContext().createCGImage(soft, from: small.extent)
+    }
+}
+
+/// What the Player was left on, and where.
+private struct ResumeView: View {
+    let item: MediaItem
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Last played").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary).padding(.bottom, 5)
+            Text(item.title).font(.system(size: 12, weight: .semibold)).lineLimit(2)
+            if !item.artist.isEmpty { Text(item.artist).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).padding(.top, 2) }
+            Spacer(minLength: 6)
+            HStack {
+                Button { HomeNowPlaying.shared.goOn() } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "play.fill").font(.system(size: 9))
+                        Text("Continue playing").font(.system(size: 11, weight: .semibold))
+                    }
+                    .padding(.horizontal, 12).frame(height: 26)
+                    .background(Capsule().fill(Color.white.opacity(0.92))).foregroundStyle(Color.black)
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                if item.duration > 0 {
+                    Text(verbatim: "\(PlayerFormat.clock(item.resumePosition)) / \(PlayerFormat.clock(item.duration))")
+                        .font(.notchNumber(size: 10)).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -54,94 +144,41 @@ struct AlbumArtView: View {
     @ObservedObject var musicManager = MusicManager.shared
     @ObservedObject private var own = HomeNowPlaying.shared
     @ObservedObject var vm: BoringViewModel
+    var isIdle = false
     let albumArtNamespace: Namespace.ID
 
-    /// Cove's own Player when it has a track loaded, otherwise whatever the system reports.
-    private var art: NSImage { own.isActive ? own.artwork : musicManager.albumArt }
+    /// Cove's own Player when it has a track loaded (or is what was played last), otherwise whatever the system reports.
+    private var isOwn: Bool { own.isActive || isIdle }
+    private var art: NSImage { isOwn ? own.artwork : musicManager.albumArt }
     private var isPlaying: Bool { own.isActive ? own.isPlaying : musicManager.isPlaying }
+    private let shape = UnevenRoundedRectangle(topLeadingRadius: 10, bottomLeadingRadius: 10, style: .continuous)
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            if Defaults[.lightingEffect] {
-                albumArtBackground
+        Button {
+            if isOwn {
+                AppModules.present(moduleID: PlayerModule.moduleID)   // the Player is in this notch: go to its tab
+            } else {
+                AppDelegate.current?.closeNotchEverywhere()
+                musicManager.openMusicApp()
             }
-            albumArtButton
+        } label: {
+            SquareArtwork(image: art)
+                .matchedGeometryEffect(id: "albumArt", in: albumArtNamespace)
+                .overlay(Color.black.opacity(isPlaying || isIdle ? 0 : 0.35))
+                .clipShape(shape)
+                .overlay(alignment: .bottomTrailing) { appIcon }
         }
-    }
-
-    private var albumArtBackground: some View {
-        Image(nsImage: art)
-            .resizable()
-            .clipped()
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: Defaults[.cornerRadiusScaling]
-                        ? MusicPlayerImageSizes.cornerRadiusInset.opened
-                        : MusicPlayerImageSizes.cornerRadiusInset.closed)
-            )
-            .aspectRatio(1, contentMode: .fit)
-            .scaleEffect(x: 1.3, y: 1.4)
-            .rotationEffect(.degrees(92))
-            .blur(radius: 40)
-            .opacity(isPlaying ? 0.5 : 0)
-    }
-
-    private var albumArtButton: some View {
-        ZStack {
-            Button {
-                if own.isActive {
-                    AppModules.present(moduleID: PlayerModule.moduleID)   // the Player is in this notch: go to its tab
-                } else {
-                    AppDelegate.current?.closeNotchEverywhere()
-                    musicManager.openMusicApp()
-                }
-            } label: {
-                ZStack(alignment:.bottomTrailing) {
-                    albumArtImage
-                    appIconOverlay
-                }
-            }
-            .buttonStyle(PlainButtonStyle())
-            .scaleEffect(isPlaying ? 1 : 0.85)
-            
-            albumArtDarkOverlay
-        }
-    }
-
-    private var albumArtDarkOverlay: some View {
-        Rectangle()
-            .aspectRatio(1, contentMode: .fit)
-            .foregroundColor(Color.black)
-            .opacity(isPlaying ? 0 : 0.8)
-            .blur(radius: 50)
-    }
-                
-
-    private var albumArtImage: some View {
-        SquareArtwork(image: art)
-            .matchedGeometryEffect(id: "albumArt", in: albumArtNamespace)
-            .clipped()
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: Defaults[.cornerRadiusScaling]
-                        ? MusicPlayerImageSizes.cornerRadiusInset.opened
-                        : MusicPlayerImageSizes.cornerRadiusInset.closed)
-            )
+        .buttonStyle(PlainButtonStyle())
+        .animation(.easeOut(duration: 0.25), value: isPlaying)
     }
 
     @ViewBuilder
-    private var appIconOverlay: some View {
+    private var appIcon: some View {
         // The app the music comes from. Nothing is drawn when that app is unknown: the system's blank application icon is not it.
-        if vm.notchState == .open, own.isActive || !musicManager.usingAppIconForArtwork,
-           let source = own.isActive ? Bundle.main.bundleIdentifier : (musicManager.bundleIdentifier ?? "com.apple.Music"),
-           !source.isEmpty, NSWorkspace.shared.urlForApplication(withBundleIdentifier: source) != nil {
-            AppIcon(for: source)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .frame(width: 30, height: 30)
-                .offset(x: 10, y: 10)
-                .transition(.scale.combined(with: .opacity))
-                .zIndex(2)
+        if vm.notchState == .open, !isOwn, !musicManager.usingAppIconForArtwork,
+           let source = musicManager.bundleIdentifier, !source.isEmpty, NSWorkspace.shared.urlForApplication(withBundleIdentifier: source) != nil {
+            AppIcon(for: source).resizable().aspectRatio(contentMode: .fill).frame(width: 24, height: 24).padding(6)
+                .transition(.opacity)
         }
     }
 }
@@ -157,7 +194,7 @@ struct MusicControlsView: View {
     @Default(.musicControlSlotLimit) private var slotLimit
 
     var body: some View {
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: 0) {
             songInfoAndSlider
             slotToolbar
         }
@@ -171,25 +208,22 @@ struct MusicControlsView: View {
                 musicSlider
             }
         }
-        .padding(.top, 10)
-        .padding(.leading, 5)
     }
 
     private func songInfo(width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             MarqueeText(
-                own.isActive ? .constant(own.title) : $musicManager.songTitle, font: .headline, nsFont: .headline, textColor: .white,
+                own.isActive ? .constant(own.title) : $musicManager.songTitle, font: .system(size: 12, weight: .semibold), nsFont: .callout, textColor: .white,
                 frameWidth: width)
             MarqueeText(
                 own.isActive ? .constant(own.artist) : $musicManager.artistName,
-                font: .headline,
-                nsFont: .headline,
+                font: .system(size: 11),
+                nsFont: .subheadline,
                 textColor: Defaults[.playerColorTinting] && !own.isActive
                     ? Color(nsColor: musicManager.avgColor)
                         .ensureMinimumBrightness(factor: 0.6) : .gray,
                 frameWidth: width
             )
-            .fontWeight(.medium)
             if Defaults[.enableLyrics] && !own.isActive {
                 TimelineView(.animation(minimumInterval: 0.25)) { timeline in
                     let currentElapsed: Double = {
@@ -274,7 +308,7 @@ struct MusicControlsView: View {
     private func slotView(for slot: MusicControlButton) -> some View {
         switch slot {
         case .shuffle:
-            HoverButton(icon: "shuffle", iconColor: (own.isActive ? own.isShuffled : musicManager.isShuffled) ? .red : .primary, scale: .medium) {
+            HoverButton(icon: "shuffle", isOn: own.isActive ? own.isShuffled : musicManager.isShuffled, scale: .medium) {
                 if own.isActive { own.toggleShuffle() } else { MusicManager.shared.toggleShuffle() }
             }
         case .previous:
@@ -290,7 +324,7 @@ struct MusicControlsView: View {
                 if own.isActive { own.next() } else { MusicManager.shared.nextTrack() }
             }
         case .repeatMode:
-            HoverButton(icon: repeatIcon, iconColor: repeatIconColor, scale: .medium) {
+            HoverButton(icon: repeatIcon, isOn: isRepeating, scale: .medium) {
                 if own.isActive { own.cycleRepeat() } else { MusicManager.shared.toggleRepeat() }
             }
         case .volume:
@@ -326,15 +360,7 @@ struct MusicControlsView: View {
         }
     }
 
-    private var repeatIconColor: Color {
-        if own.isActive { return own.repeatMode == .off ? .primary : .red }
-        switch musicManager.repeatMode {
-        case .off:
-            return .primary
-        case .all, .one:
-            return .red
-        }
-    }
+    private var isRepeating: Bool { own.isActive ? own.repeatMode != .off : musicManager.repeatMode != .off }
 }
 
 struct FavoriteControlButton: View {
@@ -353,7 +379,7 @@ struct FavoriteControlButton: View {
     }
 
     private var iconColor: Color {
-        musicManager.isFavoriteTrack ? .red : .primary
+        musicManager.isFavoriteTrack ? SystemHue.memory.color : .primary
     }
 }
 
@@ -462,6 +488,7 @@ struct NotchHomeView: View {
     @ObservedObject var batteryModel = BatteryStatusViewModel.shared
     @ObservedObject var coordinator = BoringViewCoordinator.shared
     let albumArtNamespace: Namespace.ID
+    private static let cardHeight: CGFloat = 138
 
     var body: some View {
         Group {
@@ -474,12 +501,12 @@ struct NotchHomeView: View {
     }
 
     private var mainContent: some View {
-        HStack(alignment: .top, spacing: 15) {
+        HStack(alignment: .top, spacing: 8) {
             MusicPlayerView(albumArtNamespace: albumArtNamespace)
 
             if Defaults[.showCalendar] {
                 CalendarView()
-                    .frame(width: 215)
+                    .frame(width: 228)
                     .onHover { isHovering in
                         vm.isHoveringCalendar = isHovering
                     }
@@ -487,6 +514,8 @@ struct NotchHomeView: View {
                     .transition(.opacity)
             }
         }
+        .frame(height: Self.cardHeight)
+        .padding(.horizontal, 4)
         .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .top)), removal: .opacity))
         .blur(radius: vm.notchState == .closed ? 30 : 0)
     }

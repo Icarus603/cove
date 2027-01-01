@@ -221,10 +221,10 @@ private struct MetricRow: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if let label { Text(label).font(.system(size: 9.5)).foregroundStyle(.secondary) }
+            if let label { Text(label).font(.system(size: 10)).foregroundStyle(.secondary) }
             if let symbol { Image(systemName: symbol).font(.system(size: 8, weight: .semibold)).foregroundStyle(.secondary) }
             Spacer(minLength: 4)
-            Text(value).font(.notchNumber(size: 9.5, weight: .medium)).foregroundStyle(tint).lineLimit(1)
+            Text(value).font(.notchNumber(size: 10, weight: .medium)).foregroundStyle(tint).lineLimit(1)
         }
     }
 }

@@ -24,7 +24,22 @@ struct NotchCardBackground: View {
     }
 }
 
+/// The accent as a surface, with a hairline that sets it off from the notch however dark the user's colour is.
+struct AccentFill<S: InsettableShape>: View {
+    let shape: S
+    /// Two fills, not a stroke: a stroked capsule grows a tick at each end.
+    var body: some View {
+        shape.fill(Color.effectiveAccent).overlay(shape.fill(Color.white.opacity(0.35))).overlay(shape.inset(by: 0.75).fill(Color.effectiveAccent))
+    }
+}
+
 extension View {
+    /// A symbol or word on black that is switched on: on the accent, never in it. The user's accent can be nearly black, and the
+    /// symbol would vanish just when it means something.
+    func onAccent<S: InsettableShape>(_ isOn: Bool, in shape: S) -> some View {
+        foregroundStyle(isOn ? Color.onAccent : Color.white.opacity(0.85)).background { if isOn { AccentFill(shape: shape) } }
+    }
+
     func notchCard(cornerRadius: CGFloat = 10) -> some View {
         background(NotchCardBackground(cornerRadius: cornerRadius))
     }

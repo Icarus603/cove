@@ -55,6 +55,11 @@ class MusicManager: ObservableObject {
     @Published var canFavoriteTrack: Bool = false
     @Published var isFavoriteTrack: Bool = false
 
+    /// No app has reported a track: nothing was played since the Mac started, or the app that played it has quit.
+    var hasNothing: Bool {
+        !isPlaying && (bundleIdentifier == nil || songTitle.isEmpty || songTitle == String(localized: "Not Playing"))
+    }
+
     private var artworkData: Data? = nil
 
     // Store last values at the time artwork was changed

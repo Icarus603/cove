@@ -37,8 +37,9 @@ struct RecorderView: View {
                     VStack(spacing: Self.spacing) {
                         sources.frame(height: Self.cardHeight)
                         HStack(spacing: Self.spacing) {
+                            SystemSoundCard()
                             MicrophoneCard()
-                            OptionsCard()
+                            PictureCard()
                         }
                         .frame(height: Self.stripHeight)
                     }
@@ -72,6 +73,7 @@ struct RecorderView: View {
                     link("Last recording") { RecordingEditorController.open(last) }
                 }
                 Text(verbatim: formatSummary).font(.notchNumber(size: 10, weight: .medium)).foregroundStyle(.secondary)
+                if recorder.phase == .idle { StopAfterMenu() }
             }
         }
     }
@@ -154,15 +156,6 @@ private struct Chip: View {
     }
 }
 
-/// The accent as a surface, with a hairline that sets it off from the notch however dark the user's colour is.
-private struct AccentFill<S: InsettableShape>: View {
-    let shape: S
-    /// Two fills, not a stroke: a stroked capsule grows a tick at each end.
-    var body: some View {
-        shape.fill(Color.effectiveAccent).overlay(shape.fill(Color.white.opacity(0.35))).overlay(shape.inset(by: 0.75).fill(Color.effectiveAccent))
-    }
-}
-
 private struct SourceCard: View {
     let source: RecordingSource
     let action: () -> Void
@@ -186,7 +179,42 @@ private struct SourceCard: View {
     }
 }
 
-/// Off: a struck-through microphone, dimmed, and a line that says only the Mac is heard. On: the accent, and which microphone it is.
+/// A sound that is recorded or not: its symbol, which fills with the accent when it is, a line about it and a switch.
+private struct SoundSwitchCard<Detail: View>: View {
+    let symbol: String
+    let title: LocalizedStringKey
+    @Binding var isOn: Bool
+    @ViewBuilder let detail: Detail
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Chip(symbol: symbol, color: .white.opacity(0.5), size: 32, isOn: isOn)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(isOn ? .primary : .secondary).lineLimit(1)
+                detail.font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 2)
+            Toggle(title, isOn: $isOn).toggleStyle(.switch).controlSize(.mini).labelsHidden()
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .notchCard()
+        .animation(.easeOut(duration: 0.15), value: isOn)
+    }
+}
+
+/// The switch is for films; recording the Mac's sound by itself always has it.
+private struct SystemSoundCard: View {
+    @Default(.recorderSystemAudio) private var isOn
+
+    var body: some View {
+        SoundSwitchCard(symbol: isOn ? "speaker.wave.2.fill" : "speaker.slash.fill", title: "Mac's sound", isOn: $isOn) {
+            Text(isOn ? "Recorded" : "Not with a picture")
+        }
+        .help(Text("Record the sound along with the picture"))
+    }
+}
+
 private struct MicrophoneCard: View {
     @ObservedObject private var recorder = RecorderController.shared
     @Default(.recorderMicrophone) private var isOn
@@ -196,23 +224,9 @@ private struct MicrophoneCard: View {
     private var inUse: Microphone? { Microphone.resolve(chosen.isEmpty ? .automatic : .device(chosen), among: devices) }
 
     var body: some View {
-        HStack(spacing: 10) {
-            Chip(symbol: isOn ? "mic.fill" : "mic.slash.fill", color: .white.opacity(0.5), size: 34, isOn: isOn)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(isOn ? "Microphone on" : "Microphone off").font(.system(size: 12, weight: .semibold)).foregroundStyle(isOn ? .primary : .secondary)
-                if isOn { picker } else {
-                    Text("Only the Mac's own sound is recorded").font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-            Spacer(minLength: 4)
-            Toggle("Microphone", isOn: Binding(get: { isOn }, set: { recorder.setMicrophone($0) }))
-                .toggleStyle(.switch).controlSize(.small).labelsHidden()
+        SoundSwitchCard(symbol: isOn ? "mic.fill" : "mic.slash.fill", title: "Microphone", isOn: Binding(get: { isOn }, set: { recorder.setMicrophone($0) })) {
+            if isOn { picker } else { Text("Not recorded") }
         }
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .notchCard()
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(isOn ? 0.45 : 0), lineWidth: 1))
-        .animation(.easeOut(duration: 0.15), value: isOn)
         .onAppear { devices = Microphone.all() }
         .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasConnectedNotification).merge(with: NotificationCenter.default.publisher(for: AVCaptureDevice.wasDisconnectedNotification)).receive(on: DispatchQueue.main)) { _ in
             devices = Microphone.all()
@@ -229,7 +243,7 @@ private struct MicrophoneCard: View {
         } label: {
             HStack(spacing: 4) {
                 if inUse?.kind == .bluetooth { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(SystemHue.alert.color) }
-                Text(verbatim: inUse?.name ?? "—").lineLimit(1).truncationMode(.middle)
+                Text(verbatim: inUse?.name ?? "—").lineLimit(1).truncationMode(.tail)
                 Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
             }
             .font(.system(size: 10)).foregroundStyle(.secondary).contentShape(Rectangle())
@@ -248,32 +262,46 @@ private struct MicrophoneCard: View {
 }
 
 /// For films: what is in the picture besides the picture.
-private struct OptionsCard: View {
-    @Default(.recorderSystemAudio) private var sound
+private struct PictureCard: View {
     @Default(.recorderCursor) private var cursor
     @Default(.recorderPointerRing) private var ring
-    @Default(.recorderAutoStop) private var autoStop
 
     var body: some View {
         HStack(spacing: 0) {
-            OptionButton(symbol: sound ? "speaker.wave.2.fill" : "speaker.slash.fill", title: "Sound", isOn: sound) { sound.toggle() }
-                .help(Text("Record the sound along with the picture"))
             OptionButton(symbol: "cursorarrow", title: "Pointer", isOn: cursor) { cursor.toggle() }
             OptionButton(symbol: "cursorarrow.rays", title: "Ring", isOn: ring) { ring.toggle() }
                 .help(Text("A ring round the pointer that shows clicks"))
             CameraMenu()
-            Menu {
-                Picker("Stop after", selection: $autoStop) {
-                    Text("Never").tag(0)
-                    ForEach([5, 15, 30, 45, 60, 90, 120, 180], id: \.self) { Text("\($0) minutes").tag($0) }
-                }
-                .pickerStyle(.inline)
-            } label: { OptionLabel(symbol: "timer", title: autoStop == 0 ? "Stop after" : "\(autoStop) min", isOn: autoStop > 0) }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .notchCard()
+    }
+}
+
+/// Beside the formats, as it holds for every recording.
+private struct StopAfterMenu: View {
+    @Default(.recorderAutoStop) private var minutes
+
+    var body: some View {
+        Menu {
+            Picker("Stop after", selection: $minutes) {
+                Text("Never").tag(0)
+                ForEach([5, 15, 30, 45, 60, 90, 120, 180], id: \.self) { Text("\($0) minutes").tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 3) {
+                Text(verbatim: "·")
+                Image(systemName: "timer").font(.system(size: 10, weight: .medium))
+                Text(minutes == 0 ? "Stop after" : "\(minutes) min")
+                Image(systemName: "chevron.down").font(.system(size: 6.5, weight: .bold))
+            }
+            .font(.notchNumber(size: 10, weight: .medium))
+            .foregroundStyle(minutes == 0 ? .secondary : .primary)
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
     }
 }
 
@@ -283,15 +311,19 @@ private struct OptionLabel: View {
     let isOn: Bool
     /// Something to press rather than a switch: never dimmed as if it were off.
     var isAction = false
+    var opensMenu = false
 
     var body: some View {
         VStack(spacing: 4) {
             Image(systemName: symbol)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(isOn ? Color.onAccent : Color.white.opacity(isAction ? 0.85 : 0.4))
                 .frame(width: 34, height: 21)
                 .background { if isOn { AccentFill(shape: Capsule()) } }
-            Text(title)
+            HStack(spacing: 2) {
+                Text(title)
+                if opensMenu { Image(systemName: "chevron.down").font(.system(size: 6, weight: .bold)) }
+            }
         }
         .modifier(OptionTitle(isOn: isOn || isAction))
     }
@@ -300,7 +332,7 @@ private struct OptionLabel: View {
 private struct OptionTitle: ViewModifier {
     let isOn: Bool
     func body(content: Content) -> some View {
-        content.font(.system(size: 9.5, weight: .medium)).foregroundStyle(isOn ? .primary : .secondary).lineLimit(1).minimumScaleFactor(0.8)
+        content.font(.system(size: 10, weight: .medium)).foregroundStyle(isOn ? .primary : .secondary).lineLimit(1).minimumScaleFactor(0.8)
             .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
     }
 }
@@ -340,7 +372,7 @@ private struct CameraMenu: View {
                     }
                 }
             }
-        } label: { OptionLabel(symbol: "web.camera.fill", title: "Camera", isOn: overlays.cameraID != nil || overlays.showsDevice) }
+        } label: { OptionLabel(symbol: "web.camera.fill", title: "Camera", isOn: overlays.cameraID != nil || overlays.showsDevice, opensMenu: true) }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
     }
 }
@@ -352,6 +384,13 @@ private struct ChoicePane: View {
     let back: () -> Void
     @Default(.recorderDeviceMuted) private var muted
     @Default(.recorderDevicePreset) private var preset
+    @Default(.recorderPointerRing) private var ring
+    @ObservedObject private var overlays = RecorderController.shared.overlays
+
+    /// One window by itself is filmed without anything over it.
+    private var leavesOverlaysOut: Bool {
+        choices.source == .window && choices.selected.count == 1 && (ring || overlays.cameraID != nil || overlays.showsDevice)
+    }
 
     private static let barHeight: CGFloat = 28
 
@@ -397,6 +436,7 @@ private struct ChoicePane: View {
                 Button { choices.load(choices.source) } label: { ToolbarPillLabel(title: "Refresh", symbol: "arrow.clockwise") }.buttonStyle(.plain)
             }
             Spacer()
+            if leavesOverlaysOut { Text("Ring and camera are not in a single window's picture").font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1) }
             if choices.selected.count > 1 { Text("\(choices.selected.count) selected").font(.notchNumber(size: 11)).foregroundStyle(.secondary) }
             ToolbarPillButton(title: "Record", symbol: "record.circle", prominent: true) {
                 if let target = choices.target { RecorderController.shared.start(target, subject: choices.subject) }
@@ -594,8 +634,8 @@ private struct SoundCard: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
                 switch state {
-                case .on(let name): if let name { Text(verbatim: name).font(.system(size: 9.5)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(Text(verbatim: name)) }
-                case .off(let text): Text(text).font(.system(size: 9.5)).foregroundStyle(.secondary).lineLimit(1)
+                case .on(let name): if let name { Text(verbatim: name).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(Text(verbatim: name)) }
+                case .off(let text): Text(text).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             .frame(width: 126, alignment: .leading)

@@ -15,7 +15,7 @@ struct Config: Equatable {
     var steps: Int = 1  // Each step is one day
     var spacing: CGFloat = 0
     var showsText: Bool = true
-    var offset: Int = 2  // Number of dates to the left of the selected date
+    var offset: Int = 3  // Number of dates to the left of the selected date
 }
 
 struct WheelPicker: View {
@@ -25,6 +25,9 @@ struct WheelPicker: View {
     @State private var haptics: Bool = false
     @State private var byClick: Bool = false
     let config: Config
+    /// Seven days across.
+    private static let cellWidth: CGFloat = 29
+    @ObservedObject private var calendarManager = CalendarManager.shared
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -36,7 +39,7 @@ struct WheelPicker: View {
                     if index < spacerNum || index >= spacerNum + dateCount {
                         // Leading/trailing spacers sized to match a date cell
                         Spacer()
-                            .frame(width: 24, height: 24)
+                            .frame(width: Self.cellWidth, height: 24)
                             .id(index)
                     } else {
                         let date = dateForItemIndex(index: index, spacerNum: spacerNum)
@@ -54,13 +57,12 @@ struct WheelPicker: View {
                     }
                 }
             }
-            .frame(height: 50)
+            .frame(height: 42)
             .scrollTargetLayout()
         }
         .scrollIndicators(.never)
         .scrollPosition(id: $scrollPosition, anchor: .center)
         .scrollTargetBehavior(.viewAligned)  // Ensures scroll view snaps the centered view
-        .safeAreaPadding(.horizontal)
         .sensoryFeedback(.alignment, trigger: haptics)
         .onChange(of: scrollPosition) { oldValue, newValue in
             if !byClick {
@@ -89,39 +91,21 @@ struct WheelPicker: View {
     ) -> some View {
         let isToday = Calendar.current.isDateInToday(date)
         return Button(action: onClick) {
-            VStack(spacing: 8) {
-                dayText(date: dateToString(for: date), isToday: isToday, isSelected: isSelected)
-                dateCircle(date: date, isToday: isToday, isSelected: isSelected)
+            VStack(spacing: 2) {
+                Text(date.formatted(.dateTime.weekday(.narrow))).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
+                Text(verbatim: "\(Calendar.current.component(.day, from: date))")
+                    .font(.notchNumber(size: 11, weight: .semibold))
+                    .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.85))
+                    .frame(width: 21, height: 21)
+                    .background(Circle().fill(Color.white.opacity(isSelected ? 0.92 : isToday ? 0.18 : 0)))
+                Circle().fill(SystemHue.cpu.color).frame(width: 3, height: 3)
+                    .opacity(calendarManager.busyDays.contains(Calendar.current.startOfDay(for: date)) ? 1 : 0)
             }
-            .padding(.vertical, 4)
-            .padding(.horizontal, 4)
-            .background(isSelected ? Color.effectiveAccentBackground : Color.clear)
-            .cornerRadius(8)
+            .frame(width: Self.cellWidth)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
         .id(id)
-    }
-
-    private func dayText(date: String, isToday: Bool, isSelected: Bool) -> some View {
-        Text(date)
-            .font(.caption)
-            .foregroundColor(isSelected ? .white : Color(white: 0.65))
-    }
-
-    private func dateCircle(date: Date, isToday: Bool, isSelected: Bool) -> some View {
-        ZStack {
-            Circle()
-                .fill(isToday ? Color.effectiveAccent : .clear)
-                .frame(width: 20, height: 20)
-                .overlay(
-                    Circle()
-                        .stroke(Color.gray.opacity(0.3), lineWidth: 0)
-                )
-            Text("\(date.date)")
-                .font(.body)
-                .fontWeight(.medium)
-                .foregroundColor(isSelected ? .white : Color(white: isToday ? 0.9 : 0.65))
-        }
     }
 
     func handleScrollChange(newValue: Int?, config: Config) {
@@ -171,11 +155,6 @@ struct WheelPicker: View {
         return Int(ceil(Double(range) / Double(step))) + 1
     }
 
-    private func dateToString(for date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "E"
-        return formatter.string(from: date)
-    }
 }
 
 struct CalendarView: View {
@@ -184,47 +163,27 @@ struct CalendarView: View {
     @State private var selectedDate = Date()
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading) {
-                    Text(selectedDate.formatted(.dateTime.month(.abbreviated)))
-                        .font(.title3)
-                        .fontWeight(.semibold)
-                        .foregroundColor(.white)
-                    Text(selectedDate.formatted(.dateTime.year()))
-                        .font(.title3)
-                        .fontWeight(.light)
-                        .foregroundColor(Color(white: 0.65))
-                }
-
-                ZStack(alignment: .top) {
-                    WheelPicker(selectedDate: $selectedDate, config: Config())
-                    HStack(alignment: .top) {
-                        LinearGradient(
-                            colors: [Color.black, .clear], startPoint: .leading, endPoint: .trailing
-                        )
-                        .frame(width: 20)
-                        Spacer()
-                        LinearGradient(
-                            colors: [.clear, Color.black], startPoint: .leading, endPoint: .trailing
-                        )
-                        .frame(width: 20)
-                    }
-                }
+        VStack(spacing: 4) {
+            HStack {
+                Text(selectedDate.formatted(.dateTime.month(.wide))).font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Text(selectedDate.formatted(.dateTime.year())).font(.notchNumber(size: 10)).foregroundStyle(.secondary)
             }
+            .padding(.horizontal, 12)
+            WheelPicker(selectedDate: $selectedDate, config: Config()).frame(width: 29 * 7)
 
-            let filteredEvents = EventListView.filteredEvents(
-                events: calendarManager.events
-            )
-            if filteredEvents.isEmpty {
-                EmptyEventsView(selectedDate: selectedDate)
-                Spacer(minLength: 0)
+            let isToday = Calendar.current.isDateInToday(selectedDate)
+            let shown = EventListView.filteredEvents(events: calendarManager.events)
+            if shown.isEmpty {
+                Text(isToday ? "No events today" : "No events").font(.system(size: 11)).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 EventListView(events: calendarManager.events)
             }
         }
-        .listRowBackground(Color.clear)
-        .frame(height: 120)
+        .padding(.top, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .notchCard()
         .onChange(of: selectedDate) {
             Task {
                 await calendarManager.updateCurrentDate(selectedDate)
@@ -241,24 +200,6 @@ struct CalendarView: View {
                 await calendarManager.updateCurrentDate(Date.now)
                 selectedDate = Date.now
             }
-        }
-    }
-}
-
-struct EmptyEventsView: View {
-    let selectedDate: Date
-    
-    var body: some View {
-        VStack {
-            Image(systemName: "calendar.badge.checkmark")
-                .font(.title)
-                .foregroundColor(Color(white: 0.65))
-            Text(Calendar.current.isDateInToday(selectedDate) ? "No events today" : "No events")
-                .font(.subheadline)
-                .foregroundColor(.white)
-            Text("Enjoy your free time!")
-                .font(.caption)
-                .foregroundColor(Color(white: 0.65))
         }
     }
 }
@@ -321,14 +262,14 @@ struct EventListView: View {
                         eventRow(event)
                     }
                     .id(event.id)
-                    .padding(.leading, -5)
                     .buttonStyle(PlainButtonStyle())
-                    .listRowSeparator(.automatic)
-                    .listRowSeparatorTint(.gray.opacity(0.2))
+                    .listRowInsets(EdgeInsets(top: 2, leading: 4, bottom: 2, trailing: 4))
+                    .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                 }
             }
             .listStyle(.plain)
+            .environment(\.defaultMinListRowHeight, 1)
             .scrollIndicators(.never)
             .scrollContentBackground(.hidden)
             .background(Color.clear)
@@ -339,7 +280,6 @@ struct EventListView: View {
                 scrollToRelevantEvent(proxy: proxy)
             }
         }
-        Spacer(minLength: 0)
     }
 
     private func eventRow(_ event: EventModel) -> some View {
@@ -368,21 +308,21 @@ struct EventListView: View {
                     .opacity(1.0)  // Ensure the toggle is always fully opaque
                     HStack {
                         Text(event.title)
-                            .font(.callout)
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundColor(.white)
                             .lineLimit(showFullEventTitles ? nil : 1)
                         Spacer(minLength: 0)
                         VStack(alignment: .trailing, spacing: 4) {
                             if event.isAllDay {
                                 Text("All-day")
-                                    .font(.caption)
+                                    .font(.system(size: 10))
                                     .fontWeight(.medium)
                                     .foregroundColor(.white)
                                     .lineLimit(1)
                             } else {
                                 Text(event.start, style: .time)
                                     .foregroundColor(.white)
-                                    .font(.caption)
+                                    .font(.system(size: 10))
                             }
                         }
                     }
@@ -393,48 +333,28 @@ struct EventListView: View {
                                 ? 0.6 : 1.0
                     )
                 }
-                .padding(.vertical, 4)
             )
         } else {
             return AnyView(
-                HStack(alignment: .top, spacing: 4) {
-                    Rectangle()
-                        .fill(Color(event.calendar.color))
-                        .frame(width: 3)
-                        .cornerRadius(1.5)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(event.title)
-                            .font(.callout)
-                            .fontWeight(.medium)
-                            .foregroundColor(.white)
-                            .lineLimit(showFullEventTitles ? nil : 2)
-
+                HStack(spacing: 7) {
+                    Capsule().fill(Color(event.calendar.color)).frame(width: 3, height: 14)
+                    let title = Text(event.title).font(.system(size: 11, weight: .medium)).foregroundStyle(.white)
+                    // The place only where all of it fits; the tooltip always has it.
+                    ViewThatFits(in: .horizontal) {
                         if let location = event.location, !location.isEmpty {
-                            Text(location)
-                                .font(.caption)
-                                .foregroundColor(Color(white: 0.65))
-                                .lineLimit(1)
+                            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                title
+                                Text(location).font(.system(size: 10)).foregroundStyle(.secondary)
+                            }
+                            .lineLimit(1)
                         }
+                        title.lineLimit(showFullEventTitles ? nil : 1)
                     }
-                    Spacer(minLength: 0)
-                    VStack(alignment: .trailing, spacing: 4) {
-                        if event.isAllDay {
-                            Text("All-day")
-                                .font(.caption)
-                                .fontWeight(.medium)
-                                .foregroundColor(.white)
-                                .lineLimit(1)
-                        } else {
-                            Text(event.start, style: .time)
-                                .foregroundColor(.white)
-                            Text(event.end, style: .time)
-                                .foregroundColor(Color(white: 0.65))
-                        }
-                    }
-                    .font(.caption)
-                    .frame(minWidth: 44, alignment: .trailing)
+                    Spacer(minLength: 4)
+                    Text(event.isAllDay ? String(localized: "All-day") : event.start.formatted(date: .omitted, time: .shortened)).font(.notchNumber(size: 10)).foregroundStyle(.secondary).fixedSize()
                 }
+                .help(Text(verbatim: [event.title, event.location ?? "", event.isAllDay ? "" : (event.start..<event.end).formatted(date: .omitted, time: .shortened)]
+                    .filter { !$0.isEmpty }.joined(separator: "\n")))
                 .opacity(
                     event.eventStatus == .ended && Calendar.current.isDateInToday(event.start)
                         ? 0.6 : 1.0)

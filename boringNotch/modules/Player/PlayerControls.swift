@@ -175,8 +175,8 @@ struct PlayerIconButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: size, weight: .semibold))
-                .foregroundStyle(active ? Color.effectiveAccent : Color.white.opacity(0.85))
                 .frame(width: size + 10, height: size + 10)
+                .onAccent(active, in: Circle())
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -242,10 +242,10 @@ struct PlayerOptionsMenus: View {
             } label: {
                 Text(PlayerFormat.rate(engine.rate))
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(engine.rate == 1 ? Color.white.opacity(0.85) : Color.effectiveAccent)
-                    .frame(minWidth: 26)
+                    .frame(minWidth: 30, minHeight: 18)
+                    .onAccent(engine.rate != 1, in: Capsule())
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             .help(Text("Speed"))
 
             if !engine.audioTracks.isEmpty || !engine.subtitleTracks.isEmpty {
@@ -274,10 +274,10 @@ struct PlayerOptionsMenus: View {
                 } label: {
                     Image(systemName: "captions.bubble")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(engine.subtitleTracks.contains { $0.isSelected } ? Color.effectiveAccent : Color.white.opacity(0.85))
                         .frame(width: 22, height: 22)
+                        .onAccent(engine.subtitleTracks.contains { $0.isSelected }, in: Circle())
                 }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 .help(Text("Audio and subtitles"))
             }
         }

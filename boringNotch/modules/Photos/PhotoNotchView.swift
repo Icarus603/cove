@@ -144,32 +144,15 @@ struct PhotoNotchView: View {
             }
             // A plus with the word beside it, as in the Player tab, so what it makes is plain without waiting for a tooltip.
             Button { nameText = ""; naming = true } label: {
-                HStack(spacing: 3) {
-                    Image(systemName: "plus").font(.system(size: 9, weight: .bold))
-                    Text("Albums")
-                }
-                .font(.system(size: 11, weight: .semibold))
-                .padding(.horizontal, 10).frame(height: 24)
-                .overlay(Capsule().stroke(Color.white.opacity(0.3), lineWidth: 1))
-                .foregroundStyle(Color.white.opacity(0.85))
-                .contentShape(Capsule())
+                NotchActionLabel(title: "Albums", symbol: "plus")
             }
             .buttonStyle(.plain).help(Text("New album…"))
             Button { PhotoActions.chooseFilesToAdd() } label: {
-                Label("Add", systemImage: "plus")
-                    .font(.system(size: 11, weight: .semibold))
-                    .padding(.horizontal, 10).frame(height: 24)
-                    .background(Capsule().fill(Color.white.opacity(0.92)))
-                    .foregroundStyle(Color.black)
-                    .contentShape(Capsule())
+                NotchActionLabel(title: "Add", symbol: "plus")
             }
             .buttonStyle(.plain).help(Text("Add photos or folders"))
             Button { PhotoWindowController.shared.show(scope: model.scope) } label: {
-                Label("Open Photos", systemImage: "arrow.up.forward.app")
-                    .font(.system(size: 11, weight: .semibold))
-                    .padding(.horizontal, 10).frame(height: 24)
-                    .background(Capsule().fill(Color.white.opacity(0.92)))
-                    .foregroundStyle(Color.black)
+                NotchActionLabel(title: "Open Photos", symbol: "arrow.up.right")
             }
             .buttonStyle(.plain)
         }

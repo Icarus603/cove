@@ -17,6 +17,8 @@ class CalendarManager: ObservableObject {
 
     @Published var currentWeekStartDate: Date
     @Published var events: [EventModel] = []
+    /// Days around today with something at a set time, for the dots under the dates.
+    @Published private(set) var busyDays: Set<Date> = []
     @Published var allCalendars: [CalendarModel] = []
     @Published var eventCalendars: [CalendarModel] = []
     @Published var reminderLists: [CalendarModel] = []
@@ -192,6 +194,11 @@ class CalendarManager: ObservableObject {
             calendars: calendarIDs
         )
         self.events = eventsResult
+        let calendar = Calendar.current, today = calendar.startOfDay(for: Date())
+        let around = await calendarService.events(from: calendar.date(byAdding: .day, value: -7, to: today)!,
+                                                  to: calendar.date(byAdding: .day, value: 15, to: today)!, calendars: calendarIDs)
+            .filter { !$0.isAllDay && !$0.type.isReminder }
+        busyDays = Set(around.map { calendar.startOfDay(for: $0.start) })
     }
     
     func setReminderCompleted(reminderID: String, completed: Bool) async {

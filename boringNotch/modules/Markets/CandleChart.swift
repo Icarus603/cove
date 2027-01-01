@@ -251,7 +251,7 @@ struct ChartModel {
             let yy = y(price)
             var line = Path(); line.move(to: CGPoint(x: 0, y: yy)); line.addLine(to: CGPoint(x: plotW, y: yy))
             context.stroke(line, with: .color(.white.opacity(0.07)), lineWidth: 0.5)
-            context.draw(Text(MarketsFormat.axisPrice(price)).font(.system(size: 8, design: .monospaced)).foregroundColor(.white.opacity(0.45)),
+            context.draw(Text(MarketsFormat.axisPrice(price)).font(.system(size: 9, design: .monospaced)).foregroundColor(.white.opacity(0.45)),
                          at: CGPoint(x: plotW + 4, y: min(max(yy, 6), priceH - 6)), anchor: .leading)
         }
 
@@ -261,7 +261,7 @@ struct ChartModel {
             guard tx > 14, tx < plotW - 14 else { continue }
             var line = Path(); line.move(to: CGPoint(x: tx, y: 0)); line.addLine(to: CGPoint(x: tx, y: usable))
             context.stroke(line, with: .color(.white.opacity(0.06)), lineWidth: 0.5)
-            context.draw(Text(tick.label).font(.system(size: 8.5, design: .monospaced)).foregroundColor(.white.opacity(0.5)),
+            context.draw(Text(tick.label).font(.system(size: 9, design: .monospaced)).foregroundColor(.white.opacity(0.5)),
                          at: CGPoint(x: tx, y: size.height - Self.timeAxisHeight / 2), anchor: .center)
         }
 
@@ -302,7 +302,7 @@ struct ChartModel {
                 context.stroke(line, with: .color(tint.opacity(0.7)), style: StrokeStyle(lineWidth: 0.6, dash: [3, 3]))
                 let tag = CGRect(x: plotW + 1, y: yy - 6, width: Self.axisWidth - 1, height: 12)
                 context.fill(Path(roundedRect: tag, cornerRadius: 2), with: .color(tint))
-                context.draw(Text(MarketsFormat.axisPrice(last.close)).font(.system(size: 8, weight: .semibold, design: .monospaced)).foregroundColor(.white),
+                context.draw(Text(MarketsFormat.axisPrice(last.close)).font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundColor(.white),
                              at: CGPoint(x: tag.midX, y: tag.midY), anchor: .center)
             }
         }
@@ -334,7 +334,7 @@ struct ChartModel {
     private func tag(_ context: inout GraphicsContext, _ text: String, center: CGPoint, width: CGFloat) {
         let rect = CGRect(x: center.x - width / 2, y: center.y - 7, width: width, height: 14)
         context.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(.white.opacity(0.92)))
-        context.draw(Text(text).font(.system(size: 8.5, weight: .semibold, design: .monospaced)).foregroundColor(.black), at: center, anchor: .center)
+        context.draw(Text(text).font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundColor(.black), at: center, anchor: .center)
     }
 
     /// Candles that start a new period of a round length (an hour, a day, a month…) chosen so labels are about 60 pt apart.
@@ -427,7 +427,7 @@ struct ChartModel {
 
     private func drawSub(_ context: inout GraphicsContext, plotW: CGFloat, step: CGFloat, top: CGFloat, height: CGFloat,
                          x: (Int) -> CGFloat) {
-        let label = Text(sub.rawValue).font(.system(size: 8, weight: .medium)).foregroundColor(.white.opacity(0.4))
+        let label = Text(sub.rawValue).font(.system(size: 9, weight: .medium)).foregroundColor(.white.opacity(0.4))
         context.draw(label, at: CGPoint(x: plotW + 4, y: top + 6), anchor: .leading)
         let barWidth = max(step * 0.62, 1)
 
@@ -454,7 +454,7 @@ struct ChartModel {
             }
             context.stroke(path, with: .color(.purple), lineWidth: 1)
             if endIndex < rsi.count, let last = rsi[endIndex] {
-                context.draw(Text(String(format: "%.0f", last)).font(.system(size: 8, design: .monospaced)).foregroundColor(.purple),
+                context.draw(Text(String(format: "%.0f", last)).font(.system(size: 9, design: .monospaced)).foregroundColor(.purple),
                              at: CGPoint(x: plotW + 4, y: top + 18), anchor: .leading)
             }
         case .macd:

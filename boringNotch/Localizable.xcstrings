@@ -353,72 +353,6 @@
         }
       }
     },
-    "Microphone on": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Microphone on"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "麦克风已开"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "麥克風已開"
-          }
-        }
-      }
-    },
-    "Microphone off": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Microphone off"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "麦克风已关"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "麥克風已關"
-          }
-        }
-      }
-    },
-    "Only the Mac's own sound is recorded": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only the Mac's own sound is recorded"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "只录电脑里的声音"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "只錄電腦裡的聲音"
-          }
-        }
-      }
-    },
     "Microphone": {
       "localizations": {
         "en": {
@@ -925,6 +859,94 @@
         }
       }
     },
+    "Recorded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorded"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会录制"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "會錄製"
+          }
+        }
+      }
+    },
+    "Continue playing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue playing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续播放"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繼續播放"
+          }
+        }
+      }
+    },
+    "Not with a picture": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not with a picture"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录画面时不录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "錄畫面時不錄"
+          }
+        }
+      }
+    },
+    "Ring and camera are not in a single window's picture": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ring and camera are not in a single window's picture"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只录一个窗口时，光环和摄像头不会入镜"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只錄一個視窗時，光環和攝影機不會入鏡"
+          }
+        }
+      }
+    },
     "Off, not recorded": {
       "localizations": {
         "en": {
@@ -1118,7 +1140,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已放進暫存器"
+            "value": "已放進暫存區"
           }
         }
       }
@@ -1624,7 +1646,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "改用暫存器"
+            "value": "改用暫存區"
           }
         }
       }
@@ -1646,7 +1668,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "從暫存器移除時，錄製檔案會一併刪除。要全部保留，請選擇一個檔案夾。"
+            "value": "從暫存區移除時，錄製檔案會一併刪除。要全部保留，請選擇一個資料夾。"
           }
         }
       }
@@ -1668,7 +1690,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "錄製檔案保留在這個檔案夾，也會出現在暫存器。"
+            "value": "錄製檔案保留在這個資料夾，也會出現在暫存區。"
           }
         }
       }
@@ -10601,7 +10623,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "允許訪問"
+            "value": "允許取用"
           }
         },
         "ja": {
@@ -12269,7 +12291,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "日曆"
+            "value": "行事曆"
           }
         },
         "ja": {
@@ -12381,7 +12403,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "日曆訪問被拒絕。請在系統設定中啟用它。"
+            "value": "行事曆取用被拒絕。請在系統設定中啟用它。"
           }
         },
         "ja": {
@@ -12493,7 +12515,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "日曆"
+            "value": "行事曆"
           }
         },
         "ja": {
@@ -13389,7 +13411,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "選擇從暫存器分享檔案時使用的服務。點一下暫存器按鈕選取檔案，或直接把檔案拖上去立即分享。"
+            "value": "選擇從暫存區分享檔案時使用的服務。點一下暫存區按鈕選取檔案，或直接把檔案拖上去立即分享。"
           }
         },
         "ja": {
@@ -13837,7 +13859,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "收合的劉海"
+            "value": "收合的瀏海"
           }
         },
         "ja": {
@@ -14958,7 +14980,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "自訂劉海大小 - %.0f"
+            "value": "自訂瀏海大小 - %.0f"
           }
         },
         "ja": {
@@ -17639,7 +17661,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "拖到暫存器的檔案會透過這個服務分享"
+            "value": "拖到暫存區的檔案會透過這個服務分享"
           }
         },
         "ja": {
@@ -20988,7 +21010,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "配合實際劉海高度"
+            "value": "配合實際瀏海高度"
           }
         },
         "ja": {
@@ -23218,7 +23240,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "劉海行為"
+            "value": "瀏海行為"
           }
         },
         "ja": {
@@ -23330,7 +23352,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "無劉海螢幕上的劉海高度"
+            "value": "無瀏海螢幕上的瀏海高度"
           }
         },
         "ja": {
@@ -23442,7 +23464,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "有劉海螢幕上的劉海高度"
+            "value": "有瀏海螢幕上的瀏海高度"
           }
         },
         "ja": {
@@ -23554,7 +23576,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "劉海大小"
+            "value": "瀏海大小"
           }
         },
         "ja": {
@@ -23710,7 +23732,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "開啟日曆設定"
+            "value": "開啟行事曆設定"
           }
         },
         "ja": {
@@ -23844,7 +23866,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "展開的劉海"
+            "value": "展開的瀏海"
           }
         },
         "ja": {
@@ -23956,7 +23978,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "懸停時開啟劉海"
+            "value": "懸停時開啟瀏海"
           }
         },
         "ja": {
@@ -24180,7 +24202,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "當專案存在時預設開啟暫存器"
+            "value": "當專案存在時預設開啟暫存區"
           }
         }
       }
@@ -25512,7 +25534,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "退出應用"
+            "value": "退出 Cove"
           }
         },
         "ja": {
@@ -25980,7 +26002,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "提醒事項訪問被拒絕。請在系統設定中啟用它。"
+            "value": "提醒事項取用被拒絕。請在系統設定中啟用它。"
           }
         },
         "ja": {
@@ -26204,7 +26226,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "拖出後從暫存器移除"
+            "value": "拖出後從暫存區移除"
           }
         },
         "ja": {
@@ -27850,7 +27872,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "暫存器"
+            "value": "暫存區"
           }
         },
         "ja": {
@@ -27962,7 +27984,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "快捷方式"
+            "value": "快速鍵"
           }
         },
         "ja": {
@@ -28320,7 +28342,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "顯示日曆"
+            "value": "顯示行事曆"
           }
         },
         "ja": {
@@ -28432,7 +28454,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在展開的劉海中顯示 HUD"
+            "value": "在展開的瀏海中顯示 HUD"
           }
         },
         "ja": {
@@ -28880,7 +28902,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在鎖定螢幕上顯示劉海"
+            "value": "在鎖定螢幕上顯示瀏海"
           }
         },
         "ja": {
@@ -29462,7 +29484,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在劉海中顯示設定圖示"
+            "value": "在瀏海中顯示設定圖示"
           }
         },
         "ja": {
@@ -29864,7 +29886,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Sneak Peek 在劉海下顯示媒體標題和藝術家幾秒鐘。"
+            "value": "Sneak Peek 在瀏海下顯示媒體標題和藝術家幾秒鐘。"
           }
         },
         "ja": {
@@ -31463,7 +31485,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "切換劉海："
+            "value": "切換瀏海："
           }
         },
         "ja": {
@@ -51640,7 +51662,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "回到劉海"
+            "value": "回到瀏海"
           }
         },
         "zh-Hans": {
@@ -56634,7 +56656,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在收合的劉海顯示迷你播放器"
+            "value": "在收合的瀏海顯示迷你播放器"
           }
         },
         "zh-Hans": {
@@ -57194,7 +57216,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "劉海"
+            "value": "瀏海"
           }
         },
         "zh-Hans": {
@@ -59276,7 +59298,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "新增到相簿"
+            "value": "加入照片"
           }
         },
         "zh-Hans": {
@@ -62412,7 +62434,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "開啟相簿"
+            "value": "開啟照片"
           }
         },
         "zh-Hans": {
@@ -62524,7 +62546,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "相簿"
+            "value": "照片"
           }
         },
         "zh-Hans": {
@@ -69948,7 +69970,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 是相機 RAW 原始檔；Cove 相簿只收已輸出的照片。"
+            "value": "%@ 是相機 RAW 原始檔；Cove 的照片庫只收已輸出的照片。"
           }
         },
         "zh-Hans": {
@@ -82443,7 +82465,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cove 的暫存器可讓你從 Finder 拖放 Word、Excel、PDF、ZIP 等各類檔案。需要資料夾存取權限來儲存檔案書籤並顯示預覽。"
+            "value": "Cove 的暫存區可讓你從 Finder 拖放 Word、Excel、PDF、ZIP 等各類檔案。需要資料夾存取權限來儲存檔案書籤並顯示預覽。"
           }
         },
         "zh-Hans": {
@@ -82556,7 +82578,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "你的檔案只會留在 Mac 本機，且僅在你拖放到暫存器時才會讀取。"
+            "value": "你的檔案只會留在 Mac 本機，且僅在你拖放到暫存區時才會讀取。"
           }
         },
         "zh-Hans": {

@@ -55,6 +55,8 @@ enum RecorderDebug {
     }
 
     private static func shots(files: [URL], dir: String) async {
+        await home(dir)
+        if ProcessInfo.processInfo.environment["COVE_SHOT_ONLY"] == "home" { return }
         let recorder = RecorderController.shared
         let microphone = Defaults[.recorderMicrophone], chosen = Defaults[.recorderMicrophoneID]
         defer { Defaults[.recorderMicrophone] = microphone; Defaults[.recorderMicrophoneID] = chosen }
@@ -70,6 +72,10 @@ enum RecorderDebug {
         Defaults[.recorderMicrophone] = true
         Defaults[.recorderMicrophoneID] = ""
         await tab("2-ready-mic-on")
+        let sound = Defaults[.recorderSystemAudio], limit = Defaults[.recorderAutoStop], ring = Defaults[.recorderPointerRing]
+        (Defaults[.recorderSystemAudio], Defaults[.recorderAutoStop], Defaults[.recorderPointerRing]) = (false, 30, true)
+        await tab("2-ready-sound-off")
+        (Defaults[.recorderSystemAudio], Defaults[.recorderAutoStop], Defaults[.recorderPointerRing]) = (sound, limit, ring)
         recorder.pose(.idle, target: .systemAudio, microphone: nil, problem: .screenPermission)
         await tab("3-problem")
         recorder.pose(.idle, target: .systemAudio, microphone: nil)
@@ -96,6 +102,23 @@ enum RecorderDebug {
         recorder.pose(.idle, target: .systemAudio, microphone: nil)
         await draw(RecorderSettings().formStyle(.grouped), size: CGSize(width: 480, height: 1900), "b-settings", dir, dark: false)
         await sidebar(dir)
+        for (id, height) in [(PhotosModule.moduleID, 260.0), (PlayerModule.moduleID, 260), (SystemModule.moduleID, 400)] {
+            guard let module = AppModules.registry.visibleModules.first(where: { $0.id == id }) else { continue }
+            module.activate()
+            SystemStore.shared.start()
+            await draw(module.makeExpandedView().padding(12), size: CGSize(width: 674, height: height), "e-\(id)", dir, wait: 2.5)
+        }
+        await draw(HStack(spacing: 12) {
+            ForEach([false, true], id: \.self) { on in
+                PlayerIconButton(symbol: "shuffle", active: on) {}
+                PlayerIconButton(symbol: "repeat.1", active: on) {}
+                PlayerIconButton(symbol: "list.bullet.rectangle", size: 11, active: on) {}
+                Text(verbatim: "1.5×").font(.system(size: 10, weight: .semibold, design: .monospaced)).frame(minWidth: 30, minHeight: 18).onAccent(on, in: Capsule())
+            }
+        }, size: CGSize(width: 340, height: 50), "e-switches", dir)
+        MarketDetailStore.shared.open("BTCUSDT")
+        MarketDetailStore.shared.resume()
+        await draw(MarketDetailView(symbol: "BTCUSDT").padding(12), size: CGSize(width: 674, height: 330), "e-market-detail", dir, wait: 4)
         for (index, file) in files.enumerated() {
             await draw(RecordingPreviewPanel.debugView(await .read(file)), size: CGSize(width: 268, height: 212), "c-preview-\(index)", dir)
             let model = RecordingEditorModel(url: file)
@@ -103,6 +126,30 @@ enum RecorderDebug {
             await draw(RecordingEditorView(model: model), size: index == 0 ? CGSize(width: 720, height: 300) : CGSize(width: 900, height: 660), "d-editor-\(index)", dir)
             model.close()
         }
+    }
+
+    /// The Home tab with whatever the Mac is playing, then with nothing playing.
+    private static func home(_ dir: String) async {
+        let model = BoringViewModel(), music = MusicManager.shared
+        model.open()
+        func tab(_ name: String, wait: Double) async {
+            await draw(HomeModule().makeExpandedView().environmentObject(model).padding(12), size: CGSize(width: 664, height: 170), name, dir, wait: wait)
+        }
+        await tab("0-home-now", wait: 3)
+        music.destroy()
+        music.songTitle = "Symphony No. 5 in C-Sharp Minor: IV. Adagietto"
+        music.artistName = "Wiener Philharmoniker"
+        music.albumArt = HomeNowPlaying.shared.artwork
+        music.bundleIdentifier = "com.apple.Music"
+        music.songDuration = 605
+        music.elapsedTime = 252
+        music.timestampDate = Date()
+        music.isShuffled = true
+        music.isPlaying = true
+        await tab("0-home-playing", wait: 1.5)
+        music.isPlaying = false
+        music.bundleIdentifier = nil
+        await tab("0-home-idle", wait: 2)
     }
 
     /// How much taller the settings sidebar's list is than its room, in a window of the usual size.

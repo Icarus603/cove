@@ -48,7 +48,7 @@ struct MarkList: View {
                 .buttonStyle(.plain)
                 .disabled(item == nil)
                 Button("Library") { ui.showMarks = false }
-                    .buttonStyle(.plain).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.effectiveAccent)
+                    .buttonStyle(.plain).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.white.opacity(0.85))
                     .padding(.leading, 8)
             }
             if let item, !marks.isEmpty {
@@ -108,7 +108,7 @@ struct MarkMenu: View {
                 .foregroundStyle(Color.white.opacity(0.85))
                 .frame(width: 22, height: 22)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .help(Text("Marks"))
     }
 }

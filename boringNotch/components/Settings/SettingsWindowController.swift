@@ -13,7 +13,6 @@ import Sparkle
 class SettingsWindowController: NSWindowController {
     static let shared = SettingsWindowController()
     private var updaterController: SPUStandardUpdaterController?
-    private var quitAccessory: NSTitlebarAccessoryViewController?
     
     private init() {
         let window = NSWindow(
@@ -74,28 +73,8 @@ class SettingsWindowController: NSWindowController {
         
         // Handle window closing
         window.delegate = self
-        MainActor.assumeIsolated { installQuitAccessory(on: window) }
     }
 
-    @MainActor
-    private func installQuitAccessory(on window: NSWindow) {
-        if let existing = quitAccessory, window.titlebarAccessoryViewControllers.contains(existing) {
-            return
-        }
-        let accessory = NSTitlebarAccessoryViewController()
-        accessory.layoutAttribute = .trailing
-        let pill = ToolbarPillButton(title: "Quit app") {
-            NSApp.terminate(nil)
-        }
-        .padding(.trailing, 12)
-        let hosting = NSHostingView(rootView: pill.coveAccent())
-        let size = hosting.fittingSize
-        hosting.frame = NSRect(origin: .zero, size: NSSize(width: max(size.width, 60), height: ToolbarMetrics.height))
-        accessory.view = hosting
-        window.addTitlebarAccessoryViewController(accessory)
-        quitAccessory = accessory
-    }
-    
     /// The screen the pointer is on, else the main one.
     private var targetScreen: NSScreen? {
         NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens.first

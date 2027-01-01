@@ -86,6 +86,7 @@ private struct RecordingPreviewView: View {
                 .contentShape(Rectangle())
                 .onTapGesture { open() }
                 .onDrag { NSItemProvider(contentsOf: info.url) ?? NSItemProvider() }
+                .overlay(alignment: .topTrailing) { closeButton }   // far from the Trash, which is the other way to be rid of the card
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: info.url.deletingPathExtension().lastPathComponent).font(.system(size: 11, weight: .medium)).lineLimit(1).truncationMode(.middle)
                 Text(verbatim: "\(RecorderMath.clock(info.duration)) · \(info.url.pathExtension.uppercased()) · \(ByteCountFormatter.string(fromByteCount: info.bytes, countStyle: .file))")
@@ -102,7 +103,6 @@ private struct RecordingPreviewView: View {
                 ToolbarIconButton(symbol: "folder", help: "Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([info.url]); close() }
                 Spacer()
                 ToolbarIconButton(symbol: "trash", help: "Move to Trash") { discard() }
-                ToolbarIconButton(symbol: "xmark", help: "Close", action: close)
             }
         }
         .padding(12)
@@ -111,6 +111,14 @@ private struct RecordingPreviewView: View {
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
         .environment(\.colorScheme, .dark)
         .onHover(perform: hold)
+    }
+
+    private var closeButton: some View {
+        Button(action: close) {
+            Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.9))
+                .frame(width: 22, height: 22).background(Circle().fill(Color(white: 0.22))).contentShape(Circle())
+        }
+        .buttonStyle(.plain).help(Text("Close")).padding(6)
     }
 
     @ViewBuilder private var picture: some View {

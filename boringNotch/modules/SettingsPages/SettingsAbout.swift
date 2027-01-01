@@ -44,6 +44,10 @@ struct About: View {
 
                 UpdaterSettingsView(updater: updaterController.updater)
 
+                Section {
+                    Button("Quit app") { NSApp.terminate(nil) }
+                }
+
                 HStack(spacing: 30) {
                     Spacer(minLength: 0)
                     Button {
