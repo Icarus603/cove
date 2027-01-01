@@ -42,6 +42,7 @@ final class ScreenshotShelfWatcher {
         if Defaults[.screenshotsToShelf] { start() } else { stop() }
         if !sweptThisLaunch {
             sweptThisLaunch = true
+            deleteRemoved()
             Task.detached(priority: .utility) {
                 Self.sweepRecoveredFiles()
                 // The system may still be filling the Trash when a login item starts; look once more a little later.
@@ -176,6 +177,15 @@ final class ScreenshotShelfWatcher {
         let before = ShelfStateViewModel.shared.items.count
         ShelfStateViewModel.shared.add([ShelfItem(kind: .file(bookmark: bookmark.data), isTemporary: ScreenshotLocation.isManaged(url))], screenshots: true)
         if ShelfStateViewModel.shared.items.count > before { lastShelved = Date() }
+    }
+
+    /// Files dragged off the shelf shortly before Cove last quit. Recordings are kept in this folder with the takeover off too.
+    private func deleteRemoved() {
+        let urls = (try? FileManager.default.contentsOfDirectory(at: ScreenshotLocation.managedFolder, includingPropertiesForKeys: nil)) ?? []
+        for url in urls {
+            guard let removed = ScreenshotLocation.removedAt(url) else { continue }
+            delete(url, after: removed.addingTimeInterval(ScreenshotLocation.handoffTime).timeIntervalSinceNow)
+        }
     }
 
     /// Deletes a file that has left the shelf once its time is up, unless it has been put back meanwhile.

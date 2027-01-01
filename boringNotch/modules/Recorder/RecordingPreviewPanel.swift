@@ -130,8 +130,7 @@ private struct RecordingPreviewView: View {
 
     /// To the Trash, where it can be got back, and off the shelf.
     private func discard() {
-        try? FileManager.default.trashItem(at: info.url, resultingItemURL: nil)
-        ShelfStateViewModel.shared.cleanupInvalidItems()
+        ShelfStateViewModel.shared.trash(info.url)
         close()
     }
 }

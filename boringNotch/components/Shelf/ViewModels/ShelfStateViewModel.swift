@@ -73,6 +73,21 @@ final class ShelfStateViewModel: ObservableObject {
         items.removeAll { $0.id == item.id }
     }
 
+    /// Moves a file to the Trash and takes it off the shelf. Its items are looked up first: a bookmark follows its file into the
+    /// Trash, so afterwards the item would still look valid.
+    func trash(_ url: URL) {
+        let path = url.standardizedFileURL.path
+        let shelved = Set(items.filter { $0.URL?.isFileURL == true && $0.URL?.standardizedFileURL.path == path }.map(\.id))
+        do {
+            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+        } catch {
+            Log.error("shelf: cannot move \(url.lastPathComponent) to the Trash: \(error.localizedDescription)")
+            return
+        }
+        items.removeAll { shelved.contains($0.id) }
+        Log.notice("shelf: \(url.lastPathComponent) moved to the Trash, \(shelved.count) items removed")
+    }
+
     func updateBookmark(for item: ShelfItem, bookmark: Data) {
         guard let idx = items.firstIndex(where: { $0.id == item.id }) else { return }
         if case .file = items[idx].kind {
