@@ -13,14 +13,19 @@ struct NotchCardBackground: View {
     var cornerRadius: CGFloat = 10
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        shape.fill(Color.white.opacity(0.07))
-            .overlay(
-                shape.strokeBorder(
-                    LinearGradient(colors: [Color.white.opacity(0.14), Color.white.opacity(0.03)], startPoint: .top, endPoint: .bottom),
-                    lineWidth: 0.5
-                )
-            )
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).fill(Color.white.opacity(0.07))
+            .overlay(NotchCardEdge(cornerRadius: cornerRadius))
+    }
+}
+
+/// The hairline alone, for a card whose picture reaches its edges: laid over the picture, which would hide it otherwise.
+struct NotchCardEdge: View {
+    var cornerRadius: CGFloat = 10
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .strokeBorder(LinearGradient(colors: [Color.white.opacity(0.14), Color.white.opacity(0.03)], startPoint: .top, endPoint: .bottom), lineWidth: 0.5)
+            .allowsHitTesting(false)
     }
 }
 

@@ -147,7 +147,11 @@ enum RecorderDebug {
         music.isShuffled = true
         music.isPlaying = true
         await tab("0-home-playing", wait: 1.5)
+        // A white cover shows any light edge at the card's corners.
+        music.albumArt = NSImage(size: NSSize(width: 300, height: 300), flipped: false) { NSColor.white.setFill(); $0.fill(); return true }
+        await tab("0-home-white", wait: 1.5)
         music.isPlaying = false
+        await tab("0-home-white-paused", wait: 1.5)
         music.bundleIdentifier = nil
         await tab("0-home-idle", wait: 2)
     }

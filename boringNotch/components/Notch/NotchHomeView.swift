@@ -48,12 +48,14 @@ struct MusicPlayerView: View {
                 .background { if lightingEffect { CoverGlow(art: art) } }
             }
         }
-        .notchCard()
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.07)))
+        .overlay(NotchCardEdge())
     }
 }
 
 /// The cover's colours behind the card, strongest beside it. Blurred once for each cover and kept as a small picture: a live blur was
-/// worked out anew for every frame of the progress bar above it.
+/// worked out anew for every frame of the progress bar above it. The darkening is part of the picture: as a second layer it was rounded
+/// separately, and a light cover shone through at the card's corners.
 private struct CoverGlow: View {
     let art: NSImage
     @State private var picture: CGImage?
@@ -61,9 +63,6 @@ private struct CoverGlow: View {
     var body: some View {
         Color.clear
             .overlay { if let picture { Image(decorative: picture, scale: 1).resizable().interpolation(.high).scaledToFill() } }
-            .overlay {
-                if picture != nil { LinearGradient(colors: [Color.black.opacity(0.45), Color.black.opacity(0.88)], startPoint: .leading, endPoint: .trailing) }
-            }
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .allowsHitTesting(false)
             .animation(.easeOut(duration: 0.3), value: picture == nil)
@@ -78,7 +77,15 @@ private struct CoverGlow: View {
         let scale = 160 / CGFloat(max(cover.width, cover.height, 1))
         let small = CIImage(cgImage: cover).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
         let soft = small.clampedToExtent().applyingGaussianBlur(sigma: 26).cropped(to: small.extent)
-        return CIContext().createCGImage(soft, from: small.extent)
+        guard let light = CIContext().createCGImage(soft, from: small.extent), let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: light.width, height: light.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let shade = CGGradient(colorsSpace: space, colors: [CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.45),
+                                                                  CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.88)] as CFArray, locations: nil)
+        else { return nil }
+        context.draw(light, in: CGRect(x: 0, y: 0, width: light.width, height: light.height))
+        context.drawLinearGradient(shade, start: .zero, end: CGPoint(x: light.width, y: 0), options: [])
+        return context.makeImage()
     }
 }
 
@@ -164,7 +171,8 @@ struct AlbumArtView: View {
         } label: {
             SquareArtwork(image: art)
                 .matchedGeometryEffect(id: "albumArt", in: albumArtNamespace)
-                .overlay(Color.black.opacity(isPlaying || isIdle ? 0 : 0.35))
+                .opacity(isPlaying || isIdle ? 1 : 0.65)
+                .background(Color.black)   // behind, not over: a dark layer on top lets a light cover show at the rounded corners
                 .clipShape(shape)
                 .overlay(alignment: .bottomTrailing) { appIcon }
         }
