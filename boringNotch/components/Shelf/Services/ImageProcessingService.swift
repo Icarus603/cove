@@ -226,8 +226,8 @@ final class ImageProcessingService {
             return image
         }
 
-        // Preserve the source color space for exact color matching
-        let colorSpace = srcCG.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        // Preserve the source color space for exact color matching; a grey one cannot hold the RGBA pixels rendered here
+        let colorSpace = srcCG.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
         let ciContext = CIContext(options: [.workingColorSpace: colorSpace])
 
         // Render using the CIContext with matching color space

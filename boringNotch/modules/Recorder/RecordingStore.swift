@@ -84,13 +84,18 @@ enum RecordingStore {
         }
     }
 
+    /// After a restart the number may belong to any other program.
+    private static func isCove(_ process: Int32) -> Bool {
+        NSRunningApplication(processIdentifier: process)?.bundleIdentifier == Bundle.main.bundleIdentifier
+    }
+
     /// Recordings a crash or a power cut left behind are finished and shelved. One that belongs to another running Cove is not touched.
     static func recover() async {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         for note in files where note.pathExtension == "json" {
             let working = note.deletingPathExtension()
             guard let saved = try? JSONDecoder().decode(Note.self, from: Data(contentsOf: note)),
-                  saved.process == getpid() || kill(saved.process, 0) != 0 else { continue }
+                  saved.process == getpid() || !isCove(saved.process) else { continue }
             guard FileManager.default.fileExists(atPath: working.path) else { forget(working); continue }
             do {
                 let url = try await finish(working)

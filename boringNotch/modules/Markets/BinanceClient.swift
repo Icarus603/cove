@@ -86,7 +86,13 @@ enum BinanceClient {
         guard !symbols.isEmpty else { return [] }
         var components = URLComponents(string: publicBase + "/api/v3/ticker/24hr")!
         components.queryItems = [URLQueryItem(name: "symbols", value: jsonArray(symbols))]
-        let data = try await get(components.url!)
+        let data: Data
+        do { data = try await get(components.url!) } catch BinanceError.http(400, _) where symbols.count > 1 {
+            // One pair that is no longer traded makes Binance refuse the whole list.
+            var found: [MarketTicker] = []
+            for symbol in symbols { found += (try? await tickers([symbol])) ?? [] }
+            return found
+        }
         guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { throw BinanceError.badResponse }
         return rows.compactMap { row in
             guard let symbol = row["symbol"] as? String, let price = number(row["lastPrice"]) else { return nil }
@@ -197,27 +203,25 @@ enum BinanceClient {
             let total = (number(balance["free"]) ?? 0) + (number(balance["locked"]) ?? 0)
             if total > 0 { amounts[asset] = total }
         }
-        // Savings products show up as LD-prefixed wrappers of the underlying coin; value them as that coin.
-        var merged: [String: Double] = [:]
-        for (asset, amount) in amounts {
-            let name = asset.hasPrefix("LD") && asset.count > 2 ? String(asset.dropFirst(2)) : asset
-            merged[name, default: 0] += amount
-        }
-
-        let needPrice = merged.keys.filter { !stableQuotes.contains($0) }
-        var prices: [String: Double] = [:]
-        if !needPrice.isEmpty {
-            var components = URLComponents(string: publicBase + "/api/v3/ticker/price")!
-            components.queryItems = [URLQueryItem(name: "symbols", value: jsonArray(needPrice.map { $0 + "USDT" }))]
-            if let priceData = try? await get(components.url!), let rows = try? JSONSerialization.jsonObject(with: priceData) as? [[String: Any]] {
-                for row in rows { if let symbol = row["symbol"] as? String, let price = number(row["price"]) { prices[String(symbol.dropLast(4))] = price } }
-            }
-        }
+        // All prices at once: asked for by name, one coin without a USDT pair makes Binance refuse the whole list.
+        let prices = amounts.keys.allSatisfy(stableQuotes.contains) ? [:] : try await allPrices()
+        let merged = mergeSavings(amounts, prices: prices)
         let holdings = merged.map { asset, amount -> PortfolioHolding in
             if stableQuotes.contains(asset) { return PortfolioHolding(asset: asset, amount: amount, value: amount) }
-            return PortfolioHolding(asset: asset, amount: amount, value: prices[asset].map { $0 * amount })
+            return PortfolioHolding(asset: asset, amount: amount, value: prices[asset + "USDT"].map { $0 * amount })
         }.sorted { ($0.value ?? -1) > ($1.value ?? -1) }
         return Portfolio(total: holdings.reduce(0) { $0 + ($1.value ?? 0) }, holdings: holdings)
+    }
+
+    /// Savings products show up as LD-prefixed wrappers of the underlying coin and are valued as that coin. A coin that is traded
+    /// under its own name, such as LDO, is no wrapper.
+    static func mergeSavings(_ amounts: [String: Double], prices: [String: Double]) -> [String: Double] {
+        var merged: [String: Double] = [:]
+        for (asset, amount) in amounts {
+            let isWrapper = asset.hasPrefix("LD") && asset.count > 2 && prices[asset + "USDT"] == nil
+            merged[isWrapper ? String(asset.dropFirst(2)) : asset, default: 0] += amount
+        }
+        return merged
     }
 
     // MARK: Plumbing

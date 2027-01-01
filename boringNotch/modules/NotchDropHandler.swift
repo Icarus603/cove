@@ -54,24 +54,32 @@ enum NotchDropHandler {
         )
     }
 
-    static func providers(from snapshot: PasteboardSnapshot) async -> [NSItemProvider] {
+    /// - Parameter forShelf: promised files are kept for as long as the shelf has them; files only passed on to AirDrop are left to macOS to clear away.
+    static func providers(from snapshot: PasteboardSnapshot, forShelf: Bool = true) async -> [NSItemProvider] {
         if !snapshot.fileURLs.isEmpty {
             return snapshot.fileURLs.compactMap { NSItemProvider(contentsOf: $0) }
         }
 
         if !snapshot.promiseReceivers.isEmpty {
             var result: [NSItemProvider] = []
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("CoveDrops-\(UUID().uuidString)")
+            let folder = (forShelf ? TemporaryFileStorageService.folder : FileManager.default.temporaryDirectory).appendingPathComponent("CoveDrops-\(UUID().uuidString)")
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             for receiver in snapshot.promiseReceivers {
-                let url: URL? = await withCheckedContinuation { continuation in
+                // One receiver can stand for several files and then answers once for each.
+                let urls: [URL] = await withCheckedContinuation { continuation in
+                    nonisolated(unsafe) var received: [URL] = [], answers = 0, done = false
                     receiver.receivePromisedFiles(atDestination: folder, options: [:], operationQueue: .main) { url, error in
-                        continuation.resume(returning: error == nil ? url : nil)
+                        answers += 1
+                        if error == nil { received.append(url) }
+                        guard !done, answers >= receiver.fileNames.count else { return }
+                        done = true
+                        continuation.resume(returning: received)
                     }
                 }
-                if let url, let provider = NSItemProvider(contentsOf: url) { result.append(provider) }
+                result += urls.compactMap { NSItemProvider(contentsOf: $0) }
             }
             if !result.isEmpty { return result }
+            try? FileManager.default.removeItem(at: folder)
         }
 
         if let url = snapshot.webURL {
@@ -80,7 +88,7 @@ enum NotchDropHandler {
 
         if let (data, identifier) = snapshot.imageData {
             let provider = NSItemProvider(item: data as NSData, typeIdentifier: identifier)
-            provider.suggestedName = "Image"
+            provider.suggestedName = identifier == UTType.png.identifier ? "Image.png" : "Image.tiff"
             return [provider]
         }
 
@@ -254,7 +262,7 @@ final class NotchHostingView<Content: View>: NSHostingView<Content> {
         viewModel.dropEvent = true
         setTargets(shelf: false, airDrop: false)
         Task { @MainActor in
-            let providers = await NotchDropHandler.providers(from: snapshot)
+            let providers = await NotchDropHandler.providers(from: snapshot, forShelf: !toAirDrop)
             guard !providers.isEmpty else { return }
             if toAirDrop { viewModel.airDropHandler?(providers) } else { ShelfStateViewModel.shared.load(providers) }
         }

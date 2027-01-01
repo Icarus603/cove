@@ -18,6 +18,14 @@ enum TempFileType {
 class TemporaryFileStorageService {
     static let shared = TemporaryFileStorageService()
     
+    /// Files that exist only on the shelf. macOS empties its own temporary folder at a restart, and the shelf outlives one.
+    static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Cove/Shelf", isDirectory: true)
+
+    static func owns(_ url: URL) -> Bool {
+        url.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path + "/")
+    }
+
     // MARK: - Public Interface
     
     /// Creates a temporary file and tracks it for manual cleanup
@@ -32,7 +40,7 @@ class TemporaryFileStorageService {
         let tempDirectory = URL(fileURLWithPath: NSTemporaryDirectory())
 
         let screenshots = ScreenshotLocation.managedFolder
-        guard url.path.hasPrefix(tempDirectory.path) || url.path.hasPrefix(screenshots.path + "/") else {
+        guard url.path.hasPrefix(tempDirectory.path) || url.path.hasPrefix(screenshots.path + "/") || Self.owns(url) else {
             Log.notice("Attempted to remove temporary file outside temp directory: \(url.path)")
             return
         }
@@ -44,7 +52,8 @@ class TemporaryFileStorageService {
             Log.debug("Deleted file: \(url.path)")
 
             let contents = try FileManager.default.contentsOfDirectory(atPath: folderURL.path)
-            if contents.isEmpty, folderURL.standardizedFileURL != screenshots.standardizedFileURL {
+            if contents.isEmpty, folderURL.standardizedFileURL != screenshots.standardizedFileURL,
+               folderURL.standardizedFileURL != Self.folder.standardizedFileURL {
                 try FileManager.default.removeItem(at: folderURL)
                 Log.debug("Folder was empty, deleted folder: \(folderURL.path)")
             } else {
@@ -59,7 +68,7 @@ class TemporaryFileStorageService {
     // MARK: - Private Implementation
     
     private func createTempFile(for type: TempFileType) -> URL? {
-        let tempDir = URL(fileURLWithPath: NSTemporaryDirectory())
+        let tempDir = Self.folder
         let uuid = UUID().uuidString
         
         switch type {
@@ -128,7 +137,7 @@ class TemporaryFileStorageService {
         }
     }
     func createZip(from urls: [URL], suggestedName: String? = nil) async -> URL? {
-        let tempDir = URL(fileURLWithPath: NSTemporaryDirectory())
+        let tempDir = Self.folder
         let uuid = UUID().uuidString
         let workingDir = tempDir.appendingPathComponent("zip_\(uuid)", isDirectory: true)
 
@@ -166,11 +175,12 @@ class TemporaryFileStorageService {
                 let archiveURL = workingDir.appendingPathComponent(archiveName)
                 // Run zip from the parent directory so the folder is stored as top-level entry
                 let parent = src.deletingLastPathComponent()
-                let args = ["-r", "-q", archiveURL.path, baseName]
+                let args = ["-r", "-q", archiveURL.path, "--", baseName]
                 let ok = runZip(arguments: args, currentDirectory: parent)
                 if ok {
                     return archiveURL
                 } else {
+                    try? FileManager.default.removeItem(at: workingDir)
                     return nil
                 }
             } else {
@@ -179,11 +189,12 @@ class TemporaryFileStorageService {
                 let archiveURL = workingDir.appendingPathComponent(archiveName)
                 let parent = src.deletingLastPathComponent()
                 // -j to junk paths and store only the file
-                let args = ["-j", "-q", archiveURL.path, baseName]
+                let args = ["-j", "-q", archiveURL.path, "--", baseName]
                 let ok = runZip(arguments: args, currentDirectory: parent)
                 if ok {
                     return archiveURL
                 } else {
+                    try? FileManager.default.removeItem(at: workingDir)
                     return nil
                 }
             }
@@ -223,6 +234,7 @@ class TemporaryFileStorageService {
             }
             return archiveURL
         } else {
+            try? FileManager.default.removeItem(at: workingDir)
             return nil
         }
     }

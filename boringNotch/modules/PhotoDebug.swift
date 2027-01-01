@@ -552,6 +552,17 @@ extension PhotoChecks {
             let back = CIImage(contentsOf: copy)!
             check("a PNG keeps its transparency", pixel(back, 1, 1).a == 0 && pixel(back, 20, 20).a == 255, "\(pixel(back, 1, 1))")
         } catch { check("export a PNG", false, "\(error)") }
+        let monochrome = work.appendingPathComponent("grey.jpg")
+        do {
+            let ctx = CGContext(data: nil, width: 40, height: 30, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.genericGrayGamma2_2)!, bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+            ctx.setFillColor(gray: 1, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: 20, height: 30))
+            let sink = CGImageDestinationCreateWithURL(monochrome as CFURL, "public.jpeg" as CFString, 1, nil)!
+            CGImageDestinationAddImage(sink, ctx.makeImage()!, nil); CGImageDestinationFinalize(sink)
+            let copy = work.appendingPathComponent("grey copy.jpg")
+            try PhotoExporter.export(original: monochrome, params: EditParams(), to: copy)
+            let back = CIImage(contentsOf: copy)!
+            check("a black-and-white photo is saved", isColor(pixel(back, 5, 15), 255, 255, 255) && isColor(pixel(back, 35, 15), 0, 0, 0), "\(pixel(back, 5, 15)) \(pixel(back, 35, 15))")
+        } catch { check("a black-and-white photo is saved", false, "\(error)") }
         check("WebP and BMP are written as PNG, JPEG and HEIC stay as they are", PhotoExporter.outputType(forExtension: "webp").ext == "png" && PhotoExporter.outputType(forExtension: "bmp").ext == "png" && PhotoExporter.outputType(forExtension: "JPG").ext == "jpg" && PhotoExporter.outputType(forExtension: "heic").ext == "heic")
         check("an animated GIF and a missing file cannot be edited", !PhotoExporter.canEdit(work.appendingPathComponent("a.gif")) && !PhotoExporter.canEdit(work.appendingPathComponent("nothing.jpg")) && PhotoExporter.canEdit(original))
         let locked = work.appendingPathComponent("locked"); try? fm.createDirectory(at: locked, withIntermediateDirectories: true)

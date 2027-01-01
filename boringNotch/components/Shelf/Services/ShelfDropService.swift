@@ -25,7 +25,7 @@ struct ShelfDropService {
     private static func processProvider(_ provider: NSItemProvider) async -> ShelfItem? {
         if let actualFileURL = await provider.extractFileURL() {
             if let bookmark = createBookmark(for: actualFileURL) {
-                return await ShelfItem(kind: .file(bookmark: bookmark), isTemporary: false)
+                return await ShelfItem(kind: .file(bookmark: bookmark), isTemporary: TemporaryFileStorageService.owns(actualFileURL))
             }
             return nil
         }

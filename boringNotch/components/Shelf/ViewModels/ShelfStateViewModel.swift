@@ -136,7 +136,9 @@ final class ShelfStateViewModel: ObservableObject {
             // list from the snapshot would take it away again.
             var invalid: [ShelfItem] = []
             for item in self.items {
-                if case .file(let data) = item.kind, await !Bookmark(data: data).validate() { invalid.append(item) }
+                guard case .file(let data) = item.kind else { continue }
+                let bookmark = Bookmark(data: data)
+                if await !bookmark.validate() || bookmark.resolveURL().map({ LibraryFileState.isInTrash($0.path) }) == true { invalid.append(item) }
             }
             await MainActor.run {
                 guard !invalid.isEmpty else { return }

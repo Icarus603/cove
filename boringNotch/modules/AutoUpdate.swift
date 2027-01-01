@@ -44,12 +44,11 @@ final class AutoUpdater: NSObject, SPUUpdaterDelegate {
         handler()   // installs and relaunches without showing anything
     }
 
-    /// Nothing is in use: the notch is closed, Settings is not open.
+    /// Nothing is in use: the notch is closed, no window of Cove's is open and the Player is not playing.
     private var isQuiet: Bool {
         MainActor.assumeIsolated {
             let notchOpen = AppDelegate.current?.isAnyNotchOpen ?? false
-            let settingsOpen = SettingsWindowController.shared.window?.isVisible == true
-            return !notchOpen && !settingsOpen
+            return !notchOpen && !AppActivation.hasOpenWindows && !PlayerEngine.shared.isPlaying && !PlayerUI.shared.isPoppedOut
         }
     }
 }

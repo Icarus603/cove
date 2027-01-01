@@ -464,9 +464,7 @@ enum UISnapshot {
         try? fm.copyItem(at: songC.url, to: songCCopy)
         try? fm.removeItem(at: songC.url)
         await library.checkAvailability()
-        check("a deleted file is marked missing", library.missing == [songC.id], "\(library.missing.count)")
-        library.relocate(songC.id, to: songCCopy)
-        check("relocate clears missing", library.missing.isEmpty && library.item(songC.id)?.path == songCCopy.path)
+        check("a deleted file leaves the library", library.item(songC.id) == nil && library.missing.isEmpty, "\(library.missing.count)")
         try? fm.removeItem(at: songCCopy)
         await library.checkAvailability()
         library.removeMissing()
@@ -930,8 +928,12 @@ enum UISnapshot {
 
         let library = PlayerLibrary(directory: work.appendingPathComponent("lib"))
         await library.importURLs([mediaDir])
+        let remembered = PlayerScope.saved
+        defer { PlayerScope.saved = remembered }   // the window's own, not this run's
+        PlayerScope.saved = .playlist(UUID())
         let model = PlayerManagerModel(library: library)
         await settle()
+        check("a playlist that is gone gives way to All", model.scope == .all)
 
         // ---- scopes, search, sort
         check("All shows every item", model.rows.count == 7 && model.count(for: .all) == 7, "\(model.rows.count)")
@@ -973,9 +975,9 @@ enum UISnapshot {
         let victim = library.items[0]
         try? fm.removeItem(at: victim.url)
         await library.checkAvailability(); await settle()
-        check("a deleted file shows under Missing", model.count(for: .missing) == 1)
+        check("a deleted file leaves the library", library.item(victim.id) == nil)
         model.scope = .missing; await settle()
-        check("the Missing scope lists exactly it", model.rows.map(\.id) == [victim.id])
+        check("nothing is missing then", model.rows.isEmpty)
         model.removeAllShown(); await settle()
         check("Remove all shown clears the missing ones", library.items.count == 4 && library.missing.isEmpty)
 

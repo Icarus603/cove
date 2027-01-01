@@ -134,7 +134,13 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     private func startMicrophone() throws {
         guard options.usesMicrophone else { return }
         let capture = MicrophoneCapture(queue: queue) { [weak self] sample in
-            guard let self, !self.ended, !self.microphoneMuted else { return }
+            guard let self, !self.ended else { return }
+            if self.microphoneMuted {
+                // Silence keeps the track running, so that what is said afterwards stays in step with the rest.
+                let length = CMTime(value: CMTimeValue(sample.numSamples), timescale: 48_000)
+                sample.silence(from: sample.presentationTimeStamp, lasting: length).forEach { self.writer?.microphone($0) }
+                return
+            }
             self.levels.microphone = max(self.levels.microphone, sample.level)
             self.writer?.microphone(sample)
         }

@@ -260,9 +260,12 @@ final class PlayerLibrary: ObservableObject {
         return item
     }
 
-    private func append(_ new: [MediaItem]) {
+    private func append(_ items: [MediaItem]) {
+        // Two imports at once may both have found the same file new.
+        let known = Set(self.items.map(\.path))
+        let new = items.filter { !known.contains($0.path) }
         guard !new.isEmpty else { return }
-        items.append(contentsOf: new)
+        self.items.append(contentsOf: new)
         reindex()
         scheduleSave()
     }

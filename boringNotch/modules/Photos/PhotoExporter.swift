@@ -67,7 +67,8 @@ enum PhotoExporter {
 
         guard let ci = CIImage(contentsOf: original, options: [.applyOrientationProperty: true]) else { throw ExportError.cannotRead }
         let edited = EditPipeline.render(ci, params, applyCrop: true)
-        let colorSpace = ci.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        // A black-and-white original has a grey colour space, which cannot hold the RGBA pixels written here.
+        let colorSpace = ci.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
         guard let cg = EditPipeline.context.createCGImage(edited, from: edited.extent, format: .RGBA8, colorSpace: colorSpace) else { throw ExportError.cannotEncode }
 
         let target = outputType(forExtension: destination.pathExtension)

@@ -52,6 +52,8 @@ final class MicrophoneCapture: NSObject, AVCaptureAudioDataOutputSampleBufferDel
     private var engine: AVAudioEngine?
     private var deviceID: String?
     private var observer: NSObjectProtocol?
+    private var engineObserver: NSObjectProtocol?
+    private var ducking = RecorderDucking.medium
 
     static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48_000, channels: 1, interleaved: false)!
 
@@ -63,10 +65,20 @@ final class MicrophoneCapture: NSObject, AVCaptureAudioDataOutputSampleBufferDel
     func start(_ choice: MicrophoneChoice, echoCancellation: Bool, ducking: RecorderDucking) throws {
         guard let microphone = Microphone.resolve(choice), let device = AVCaptureDevice(uniqueID: microphone.id) else { throw Failure.noDevice }
         if echoCancellation, microphone.isSystemDefault, microphone.kind != .bluetooth {
+            self.ducking = ducking
             try startEngine(ducking)
+            // Headphones plugged in or out stop the engine without a word.
+            engineObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: nil) { [weak self] _ in
+                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.5) { self?.engineStopped() }
+            }
             return
         }
         try startSession(device)
+        watchDevice()
+    }
+
+    private func watchDevice() {
+        guard observer == nil else { return }
         observer = NotificationCenter.default.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification, object: nil, queue: nil) { [weak self] note in
             guard let gone = note.object as? AVCaptureDevice else { return }
             DispatchQueue.global(qos: .userInitiated).async { self?.deviceLeft(gone.uniqueID) }
@@ -76,14 +88,34 @@ final class MicrophoneCapture: NSObject, AVCaptureAudioDataOutputSampleBufferDel
     func stop() {
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
+        if let engineObserver { NotificationCenter.default.removeObserver(engineObserver) }
+        engineObserver = nil
         session?.stopRunning()
         session = nil
-        if let engine {
-            engine.inputNode.removeTap(onBus: 0)
-            engine.stop()
-            try? engine.inputNode.setVoiceProcessingEnabled(false)
+        stopEngine()
+    }
+
+    private func stopEngine() {
+        guard let engine else { return }
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        try? engine.inputNode.setVoiceProcessingEnabled(false)
+        self.engine = nil
+    }
+
+    /// Goes on with the microphone that is right now, with echo cancellation where that still works.
+    private func engineStopped() {
+        guard engineObserver != nil, let engine, !engine.isRunning else { return }
+        stopEngine()
+        guard let next = Microphone.resolve(.automatic), let device = AVCaptureDevice(uniqueID: next.id) else { onDeviceChange?(nil); return }
+        if next.isSystemDefault, next.kind != .bluetooth, (try? startEngine(ducking)) != nil {
+            onDeviceChange?(next.name)
+        } else if (try? startSession(device)) != nil {
+            watchDevice()
+            onDeviceChange?(next.name)
+        } else {
+            onDeviceChange?(nil)
         }
-        engine = nil
     }
 
     // MARK: Any device

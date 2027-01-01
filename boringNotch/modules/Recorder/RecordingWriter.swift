@@ -35,10 +35,22 @@ final class RecordingWriter: @unchecked Sendable {
     private final class SoundTrack {
         let input: AVAssetWriterInput
         var waiting: [CMSampleBuffer] = []
+        /// Where the sound so far ends. AVAssetWriter joins sounds end to end whatever their times say, so a hole is filled with
+        /// silence; otherwise all that follows it would be heard too early.
+        private var end: CMTime?
+        private static let tolerance = CMTime(value: 30, timescale: 1000)
         init(_ input: AVAssetWriterInput) { self.input = input }
 
-        func append(_ sample: CMSampleBuffer) {
+        func append(_ sample: CMSampleBuffer, sessionStart: CMTime) {
+            // Counted by what was written, not by the last sound's time: holes too small to fill add up until they are not.
+            var reached = end ?? sessionStart
+            let hole = sample.presentationTimeStamp - reached
+            if hole > Self.tolerance {
+                waiting += sample.silence(from: reached, lasting: hole)
+                reached = sample.presentationTimeStamp
+            }
             waiting.append(sample)
+            end = reached + CMTime(value: CMTimeValue(sample.numSamples), timescale: 48_000)
             flush()
         }
 
@@ -158,14 +170,14 @@ final class RecordingWriter: @unchecked Sendable {
 
     func systemAudio(_ sample: CMSampleBuffer) {
         if videoInput == nil { begin(at: sample.presentationTimeStamp) }
-        guard let systemTrack, let placed = placed(sample) else { return }
-        systemTrack.append(placed)
+        guard let systemTrack, let placed = placed(sample), let start = clock.start else { return }
+        systemTrack.append(placed, sessionStart: start)
     }
 
     func microphone(_ sample: CMSampleBuffer) {
         if videoInput == nil, systemTrack == nil { begin(at: sample.presentationTimeStamp) }
-        guard let microphoneTrack, let placed = placed(sample) else { return }
-        microphoneTrack.append(placed)
+        guard let microphoneTrack, let placed = placed(sample), let start = clock.start else { return }
+        microphoneTrack.append(placed, sessionStart: start)
     }
 
     // MARK: Control
@@ -218,6 +230,32 @@ extension CMSampleBuffer {
             if timings[index].decodeTimeStamp.isValid { timings[index].decodeTimeStamp = timings[index].decodeTimeStamp + shift }
         }
         return try? CMSampleBuffer(copying: self, withNewTiming: timings)
+    }
+
+    /// Silence in this sound's format, in pieces of at most a second that share one block of zeros.
+    func silence(from start: CMTime, lasting length: CMTime) -> [CMSampleBuffer] {
+        guard let formatDescription, let format = formatDescription.audioStreamBasicDescription, format.mSampleRate > 0 else { return [] }
+        let rate = Int(format.mSampleRate)
+        let planes = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved != 0 ? Int(format.mChannelsPerFrame) : 1
+        let frameBytes = Int(format.mBytesPerFrame) * planes
+        var left = Int((length.seconds * format.mSampleRate).rounded()), time = start
+        var block: CMBlockBuffer?
+        let bytes = min(left, rate) * frameBytes
+        guard bytes > 0, CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: bytes, blockAllocator: nil, customBlockSource: nil,
+                                                            offsetToData: 0, dataLength: bytes, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block) == noErr,
+              let block, CMBlockBufferFillDataBytes(with: 0, blockBuffer: block, offsetIntoDestination: 0, dataLength: bytes) == noErr else { return [] }
+        var pieces: [CMSampleBuffer] = []
+        while left > 0 {
+            let frames = min(left, rate)
+            var part: CMBlockBuffer?, piece: CMSampleBuffer?
+            guard CMBlockBufferCreateWithBufferReference(allocator: nil, referenceBuffer: block, offsetToData: 0, dataLength: frames * frameBytes, flags: 0, blockBufferOut: &part) == noErr, let part,
+                  CMAudioSampleBufferCreateReadyWithPacketDescriptions(allocator: nil, dataBuffer: part, formatDescription: formatDescription, sampleCount: frames,
+                                                                       presentationTimeStamp: time, packetDescriptions: nil, sampleBufferOut: &piece) == noErr, let piece else { break }
+            pieces.append(piece)
+            left -= frames
+            time = time + CMTime(value: CMTimeValue(frames), timescale: CMTimeScale(rate))
+        }
+        return pieces
     }
 
     /// Loudness of 32-bit float sound, 0 to 1.

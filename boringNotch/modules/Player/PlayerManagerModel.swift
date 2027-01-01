@@ -72,6 +72,7 @@ final class PlayerManagerModel: ObservableObject {
         case .video: items = library.items.filter { $0.kind == .video }
         case .missing: items = library.items.filter { library.missing.contains($0.id) }
         case .playlist(let id):
+            guard library.playlists.contains(where: { $0.id == id }) else { scope = .all; return }
             // A playlist keeps the order it was arranged in.
             items = Self.search((library.playlists.first { $0.id == id }?.itemIDs ?? []).compactMap { library.item($0) }, for: search)
             rows = items

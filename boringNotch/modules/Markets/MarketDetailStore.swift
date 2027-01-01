@@ -82,7 +82,7 @@ final class MarketDetailStore: ObservableObject {
         guard value != interval else { return }
         interval = value
         UserDefaults.standard.set(value.rawValue, forKey: Self.intervalKey)
-        candles = []; reachedStart = false; isLoadingOlder = false
+        candles = []; reachedStart = false; isLoadingOlder = false; latestLast = nil
         candleTask?.cancel(); socket?.cancel(with: .goingAway, reason: nil)
         if isRunning, symbol != nil { startCandles() }
     }
@@ -154,8 +154,18 @@ final class MarketDetailStore: ObservableObject {
                 if Task.isCancelled { return }
                 try? await Task.sleep(nanoseconds: backoff * 1_000_000_000)
                 backoff = min(backoff * 2, 30)
+                if let recent = try? await BinanceClient.candles(symbol, interval: interval), !Task.isCancelled { catchUp(with: recent) }
             }
         }
+    }
+
+    /// The candles that were missed while the stream was down.
+    private func catchUp(with recent: [Candle]) {
+        guard let first = recent.first else { return }
+        let older = candles.filter { $0.openTime < first.openTime }
+        candles = candles.contains { $0.openTime >= first.openTime } ? older + recent : recent
+        latestLast = nil
+        loadFailed = false
     }
 
     // MARK: Order book
@@ -183,6 +193,8 @@ final class MarketDetailStore: ObservableObject {
         isSyncingBook = true
         Task { [weak self] in
             let snapshot = try? await BinanceClient.orderBookSnapshot(symbol)
+            // Refused or offline: not asked again with every diff, ten times a second.
+            if snapshot == nil { try? await Task.sleep(for: .seconds(2)) }
             guard let self, self.symbol == symbol else { return }
             self.isSyncingBook = false
             guard var book = snapshot else { return }   // the next diff tries again

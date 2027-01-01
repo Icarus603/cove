@@ -181,7 +181,9 @@ final class ScreenshotShelfWatcher {
 
     /// Files dragged off the shelf shortly before Cove last quit. Recordings are kept in this folder with the takeover off too.
     private func deleteRemoved() {
-        let urls = (try? FileManager.default.contentsOfDirectory(at: ScreenshotLocation.managedFolder, includingPropertiesForKeys: nil)) ?? []
+        let urls = [ScreenshotLocation.managedFolder, TemporaryFileStorageService.folder].flatMap {
+            FileManager.default.enumerator(at: $0, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
+        }
         for url in urls {
             guard let removed = ScreenshotLocation.removedAt(url) else { continue }
             delete(url, after: removed.addingTimeInterval(ScreenshotLocation.handoffTime).timeIntervalSinceNow)
