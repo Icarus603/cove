@@ -441,25 +441,30 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
     }
 
     // MARK: - Update Methods
+    /// The last report while it was Cove's own Player, which is not published. The adapter's next lines say only what changed in it:
+    /// laid over the published state instead, "playing" alone made it look as if another app had started, and Home left the Player.
+    private var ownReport: PlaybackState?
+
     private func handleAdapterUpdate(_ update: NowPlayingUpdate) async {
         let payload = update.payload
         let diff = update.diff ?? false
+        let base = ownReport ?? playbackState
 
-        var newPlaybackState = PlaybackState(bundleIdentifier: playbackState.bundleIdentifier)
+        var newPlaybackState = PlaybackState(bundleIdentifier: base.bundleIdentifier)
         
-        newPlaybackState.title = payload.title ?? (diff ? self.playbackState.title : "")
-        newPlaybackState.artist = payload.artist ?? (diff ? self.playbackState.artist : "")
-        newPlaybackState.album = payload.album ?? (diff ? self.playbackState.album : "")
-        newPlaybackState.duration = payload.duration ?? (diff ? self.playbackState.duration : 0)
+        newPlaybackState.title = payload.title ?? (diff ? base.title : "")
+        newPlaybackState.artist = payload.artist ?? (diff ? base.artist : "")
+        newPlaybackState.album = payload.album ?? (diff ? base.album : "")
+        newPlaybackState.duration = payload.duration ?? (diff ? base.duration : 0)
         
         if let elapsedTime = payload.elapsedTime {
             newPlaybackState.currentTime = elapsedTime
         } else if diff {
             if payload.playing == false {
-                let timeSinceLastUpdate = Date().timeIntervalSince(self.playbackState.lastUpdated)
-                newPlaybackState.currentTime = self.playbackState.currentTime + (self.playbackState.playbackRate * timeSinceLastUpdate)
+                let timeSinceLastUpdate = Date().timeIntervalSince(base.lastUpdated)
+                newPlaybackState.currentTime = base.currentTime + (base.playbackRate * timeSinceLastUpdate)
             } else {
-                newPlaybackState.currentTime = self.playbackState.currentTime
+                newPlaybackState.currentTime = base.currentTime
             }
         } else {
             newPlaybackState.currentTime = 0
@@ -471,14 +476,14 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
         } else if !diff {
             newPlaybackState.isShuffled = false
         } else {
-            newPlaybackState.isShuffled = self.playbackState.isShuffled
+            newPlaybackState.isShuffled = base.isShuffled
         }
         if let repeatModeValue = payload.repeatMode {
             newPlaybackState.repeatMode = RepeatMode(rawValue: repeatModeValue) ?? .off
         } else if !diff {
             newPlaybackState.repeatMode = .off
         } else {
-            newPlaybackState.repeatMode = self.playbackState.repeatMode
+            newPlaybackState.repeatMode = base.repeatMode
         }
 
         if let artworkDataString = payload.artworkData {
@@ -487,7 +492,7 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
             )
         } else if diff {
             // A diff leaves out what has not changed
-            newPlaybackState.artwork = self.playbackState.artwork
+            newPlaybackState.artwork = base.artwork
         }
 
         if let dateString = payload.timestamp,
@@ -496,21 +501,22 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
         } else if !diff {
             newPlaybackState.lastUpdated = Date()
         } else {
-            newPlaybackState.lastUpdated = self.playbackState.lastUpdated
+            newPlaybackState.lastUpdated = base.lastUpdated
         }
 
-        newPlaybackState.playbackRate = payload.playbackRate ?? (diff ? self.playbackState.playbackRate : 1.0)
-        newPlaybackState.isPlaying = payload.playing ?? (diff ? self.playbackState.isPlaying : false)
+        newPlaybackState.playbackRate = payload.playbackRate ?? (diff ? base.playbackRate : 1.0)
+        newPlaybackState.isPlaying = payload.playing ?? (diff ? base.isPlaying : false)
         newPlaybackState.bundleIdentifier = (
             payload.parentApplicationBundleIdentifier ??
             payload.bundleIdentifier ??
-            (diff ? self.playbackState.bundleIdentifier : "")
+            (diff ? base.bundleIdentifier : "")
         )
         
-        newPlaybackState.volume = payload.volume ?? (diff ? self.playbackState.volume : 0.5)
+        newPlaybackState.volume = payload.volume ?? (diff ? base.volume : 0.5)
 
         if let ownBundleId = Bundle.main.bundleIdentifier,
            newPlaybackState.bundleIdentifier.caseInsensitiveCompare(ownBundleId) == .orderedSame {
+            ownReport = newPlaybackState
             if self.playbackState.isPlaying {
                 var cleared = self.playbackState
                 cleared.isPlaying = false
@@ -518,6 +524,7 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
             }
             return
         }
+        ownReport = nil
 
         if newPlaybackState.bundleIdentifier == "com.spotify.client",
            NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == "com.spotify.client" }) {
